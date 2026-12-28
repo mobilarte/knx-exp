@@ -18,8 +18,7 @@ type packTest struct {
 	prefix []byte
 }
 
-// packTests returns messages that contain DIBs or selectors. The layout is that of Wireshark's
-// KNXnet/IP dissector.
+// packTests returns messages that contain DIBs or selectors.
 func packTests() []packTest {
 	mac := net.HardwareAddr{1, 2, 3, 4, 5, 6}
 	host := HostInfo{Protocol: UDP4, Address: Address{192, 168, 1, 2}, Port: 3671}
@@ -168,5 +167,100 @@ func TestPack_ZeroValues(t *testing.T) {
 		if _, err := Unpack(data, &srv); err != nil {
 			t.Errorf("%T: %v", tt.srv, err)
 		}
+	}
+}
+
+// Example frames from 03_08_07 KNXnetIP Remote Configuration and Diagnosis v01.01.02, clause 5.
+func TestDiagnostic_SpecificationExamples(t *testing.T) {
+	multicast := HostInfo{Protocol: UDP4, Address: Address{224, 0, 23, 12}, Port: 3671}
+	selector := Selector{Length: 2, SelectorType: PrgModeSelector}
+
+	tests := []struct {
+		name string
+		data []byte
+		want ServicePackable
+	}{
+		{
+			"5.1 diagnostic request",
+			[]byte{
+				0x06, 0x10, 0x07, 0x40, 0x00, 0x10,
+				0x08, 0x01, 0xE0, 0x00, 0x17, 0x0C, 0x0E, 0x57,
+				0x02, 0x01,
+			},
+			&DiagnosticReq{multicast, selector},
+		},
+		{
+			"5.2 diagnostic response",
+			[]byte{
+				0x06, 0x10, 0x07, 0x41, 0x00, 0x3A,
+				0x02, 0x01,
+				0x10, 0x03, 0xC0, 0xA8, 0x02, 0x0C, 0xFF, 0xFF, 0xFF, 0x00, 0xC0, 0xA8, 0x02, 0x01, 0x02, 0x01,
+				0x14, 0x04, 0xC0, 0xA8, 0x02, 0x0C, 0xFF, 0xFF, 0xFF, 0x00, 0xC0, 0xA8, 0x02, 0x01,
+				0xC0, 0xA8, 0x02, 0x01, 0x04, 0x00,
+				0x0E, 0x05, 0x11, 0x00, 0x11, 0xFF, 0x11, 0xFE, 0x11, 0xC8, 0x11, 0xC7, 0x11, 0x96,
+			},
+			&DiagnosticRes{selector, DescriptionBlock{
+				IpConfig: IpConfigDIB{
+					Type:           DescriptionTypeIPConfig,
+					IpAddress:      Address{192, 168, 2, 12},
+					SubnetMask:     Address{255, 255, 255, 0},
+					DefaultGateway: Address{192, 168, 2, 1},
+					IPCapabilities: 2,
+					IPAssignment:   1,
+				},
+				CurConfig: CurConfigDIB{
+					Type:           DescriptionTypeIPCurrentConfig,
+					IpAddress:      Address{192, 168, 2, 12},
+					SubnetMask:     Address{255, 255, 255, 0},
+					DefaultGateway: Address{192, 168, 2, 1},
+					DHCPServer:     Address{192, 168, 2, 1},
+					IPAssignment:   4,
+				},
+				KnxAddr: KnxAddrDIB{
+					Type: DescriptionTypeKNXAddresses,
+					KNXAddresses: []cemi.IndividualAddr{
+						cemi.NewIndividualAddr3(1, 1, 0),
+						cemi.NewIndividualAddr3(1, 1, 255),
+						cemi.NewIndividualAddr3(1, 1, 254),
+						cemi.NewIndividualAddr3(1, 1, 200),
+						cemi.NewIndividualAddr3(1, 1, 199),
+						cemi.NewIndividualAddr3(1, 1, 150),
+					},
+				},
+			}},
+		},
+		{
+			"5.3 basic configuration request",
+			[]byte{
+				0x06, 0x10, 0x07, 0x42, 0x00, 0x20,
+				0x08, 0x01, 0xE0, 0x00, 0x17, 0x0C, 0x0E, 0x57,
+				0x02, 0x01,
+				0x10, 0x03, 0xC0, 0xA8, 0x03, 0x0C, 0xFF, 0xFF, 0xFF, 0x00, 0xC0, 0xA8, 0x03, 0x01, 0x00, 0x01,
+			},
+			&BasicConfigurationReq{multicast, selector, IpConfigDIB{
+				Type:           DescriptionTypeIPConfig,
+				IpAddress:      Address{192, 168, 3, 12},
+				SubnetMask:     Address{255, 255, 255, 0},
+				DefaultGateway: Address{192, 168, 3, 1},
+				IPAssignment:   1,
+			}},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var got Service
+			if _, err := Unpack(tt.data, &got); err != nil {
+				t.Fatalf("Unexpected error: %v", err)
+			}
+
+			if !reflect.DeepEqual(got, Service(tt.want)) {
+				t.Errorf("Got  %+v\nwant %+v", got, tt.want)
+			}
+
+			if packed := AllocAndPack(tt.want); !bytes.Equal(packed, tt.data) {
+				t.Errorf("Got  % x\nwant % x", packed, tt.data)
+			}
+		})
 	}
 }

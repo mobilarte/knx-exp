@@ -38,12 +38,10 @@ func DiagnosticOnInterface(ifi *net.Interface, multicastDiscoveryAddress string,
 		}
 	}()
 
-	req, err := knxnet.NewDiagnosticReq(socket.LocalAddr())
+	req, err := newDiagnosticReq(socket, macAddr, progMode)
 	if err != nil {
 		return nil, err
 	}
-
-	req.SetSelector(progMode, macAddr)
 
 	if err := socket.Send(req); err != nil {
 		return nil, err
@@ -69,4 +67,19 @@ loop:
 	}
 
 	return results, nil
+}
+
+// newDiagnosticReq creates the request for the given socket. Devices respond to the address in the
+// request. This has to be the multicast address, because the local address is unspecified and the
+// device may not be able to reach this host via unicast.
+func newDiagnosticReq(socket *knxnet.RouterSocket, macAddr net.HardwareAddr,
+	progMode bool) (*knxnet.DiagnosticReq, error) {
+	req, err := knxnet.NewDiagnosticReq(socket.Addr())
+	if err != nil {
+		return nil, err
+	}
+
+	req.SetSelector(progMode, macAddr)
+
+	return req, nil
 }
