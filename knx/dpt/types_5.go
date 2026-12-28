@@ -3,7 +3,10 @@
 
 package dpt
 
-import "fmt"
+import (
+	"fmt"
+	"math"
+)
 
 // DPT_5001 represents DPT 5.001 (G) / DPT_Scaling.
 type DPT_5001 float32
@@ -14,7 +17,7 @@ func (d DPT_5001) Pack() []byte {
 	} else if d >= 100 {
 		return packU8(uint8(255))
 	} else {
-		return packU8(uint8(d * 2.55))
+		return packU8(uint8(math.Round(float64(d) * 255 / 100)))
 	}
 }
 
@@ -47,7 +50,7 @@ func (d DPT_5003) Pack() []byte {
 	} else if d >= 360 {
 		return packU8(uint8(255))
 	} else {
-		return packU8(uint8(d * 255 / 360))
+		return packU8(uint8(math.Round(float64(d) * 255 / 360)))
 	}
 }
 
@@ -68,7 +71,7 @@ func (d DPT_5003) Unit() string {
 }
 
 func (d DPT_5003) String() string {
-	return fmt.Sprintf("%d°", int(d))
+	return fmt.Sprintf("%.0f°", float32(d))
 }
 
 // DPT_5004 represents DPT 5.004 (FB) / DPT_Percent_U8.

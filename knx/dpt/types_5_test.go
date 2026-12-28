@@ -44,11 +44,12 @@ func TestDPT_5(t *testing.T) {
 		}
 	}
 
-	// Compute the quantization error we expect. We should get less than that.
-	const Q = float32(360.0 / 255.0)
+	// Compute the quantization error we expect, which is half a step. The margin covers float32
+	// inaccuracies.
+	const Q = float32(360.0/255.0/2 + 0.0001)
 
 	for i := 0; i <= 36000; i++ {
-		value := float32(i / 100.0)
+		value := float32(i) / 100
 		src := DPT_5003(value)
 		buf := src.Pack()
 
@@ -78,7 +79,47 @@ func TestDPT_5(t *testing.T) {
 		t.Errorf("Unpacking error")
 	}
 
-	if dst.String() != "319°" {
-		t.Errorf("Unpacked value is [%v]. Should be [319°].", dst)
+	if dst.String() != "320°" {
+		t.Errorf("Unpacked value is [%v]. Should be [320°].", dst)
+	}
+}
+
+// Every value that can be received must survive a round trip.
+func TestDPT_5_RoundTrip(t *testing.T) {
+	for _, dpv := range []DatapointValue{new(DPT_5001), new(DPT_5003)} {
+		for raw := range 256 {
+			if err := dpv.Unpack([]byte{0, byte(raw)}); err != nil {
+				t.Fatalf("%T: %v", dpv, err)
+			}
+
+			if got := dpv.Pack()[1]; got != byte(raw) {
+				t.Errorf("%T: got %d, want %d", dpv, got, raw)
+			}
+		}
+	}
+}
+
+func TestDPT_5_Rounding(t *testing.T) {
+	tests := []struct {
+		dpv  DatapointValue
+		want byte
+	}{
+		{new(DPT_5001(-1)), 0},
+		{new(DPT_5001(0.1)), 0},
+		{new(DPT_5001(0.3)), 1},
+		{new(DPT_5001(50)), 128},
+		{new(DPT_5001(99.9)), 255},
+		{new(DPT_5001(101)), 255},
+		{new(DPT_5003(-1)), 0},
+		{new(DPT_5003(180)), 128},
+		{new(DPT_5003(320)), 227},
+		{new(DPT_5003(359.9)), 255},
+		{new(DPT_5003(361)), 255},
+	}
+
+	for _, tt := range tests {
+		if got := tt.dpv.Pack()[1]; got != tt.want {
+			t.Errorf("%T(%v): got %d, want %d", tt.dpv, tt.dpv, got, tt.want)
+		}
 	}
 }
