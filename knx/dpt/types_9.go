@@ -151,7 +151,7 @@ func (d *DPT_9004) Unpack(data []byte) error {
 }
 
 func (d DPT_9004) Unit() string {
-	return "lux"
+	return "lx"
 }
 
 func (d DPT_9004) String() string {

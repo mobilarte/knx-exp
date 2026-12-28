@@ -244,36 +244,31 @@ func unpackV64[T ~int64](data []byte, i *T) error {
 	return nil
 }
 
+// packF16 encodes the value as 0.01 * M * 2^E, where M is an 11-bit two's complement mantissa with
+// its sign in the topmost bit of the first byte, and E a 4-bit exponent. The result is the closest
+// value that can be represented. NaN is encoded as 0x7FFF, which denotes invalid data.
 func packF16[T ~float64](f T) []byte {
-	buffer := make([]byte, 3)
+	value := float64(f)
 
-	if f > 670433.28 {
-		f = 670433.28
-	} else if f < -671088.64 {
-		f = -671088.64
+	if math.IsNaN(value) {
+		return []byte{0, 0x7F, 0xFF}
 	}
 
-	signedMantissa := f * 100.0
+	// The upper limit makes sure that 0x7FFF is never the result of a valid number.
+	value = min(max(value, -671088.64), 670433.28) * 100
+
+	// Rounding before the range check is important, because it may increase the magnitude.
 	exp := 0
+	mantissa := math.Round(value)
 
-	for signedMantissa > 2047 || signedMantissa < -2048 {
-		signedMantissa /= 2
+	for mantissa > 2047 || mantissa < -2048 {
 		exp++
+		mantissa = math.Round(math.Ldexp(value, -exp))
 	}
 
-	buffer[1] |= uint8(exp&0xF) << 3
+	m := uint16(int16(mantissa))
 
-	if signedMantissa < 0 {
-		signedMantissa += 2048
-		buffer[1] |= 0x1 << 7
-	}
-
-	mantissa := uint(signedMantissa)
-
-	buffer[1] |= uint8(mantissa>>8) & 0x7
-	buffer[2] |= uint8(mantissa)
-
-	return buffer
+	return []byte{0, uint8(m>>8)&0x80 | uint8(exp)<<3 | uint8(m>>8)&0x7, uint8(m)}
 }
 
 func unpackF16[T ~float64](data []byte, f *T) error {

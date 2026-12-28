@@ -4,7 +4,10 @@
 package dpt
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
+	"math"
 	"testing"
 )
 
@@ -20,9 +23,11 @@ func TestDPT_9001(t *testing.T) {
 		MaxStr    string
 	}
 
+	// The smallest values of 9.001 and 9.027 cannot be represented. The next lower value is sent
+	// instead and corrected when unpacking.
 	var types_9 = []DPT9{
 		{new(DPT_9001), 20.48, "20.48 °C", 0, "0.00 °C", 670433.28, "670433.28 °C"},
-		{new(DPT_9001), -273, "-273.00 °C", 0, "0.00 °C", 670433.28, "670433.28 °C"},
+		{new(DPT_9001), -273.12, "-273.00 °C", 0, "0.00 °C", 670433.28, "670433.28 °C"},
 		{new(DPT_9002), -671088.64, "-671088.64 K", 0, "0.00 K", 670433.28, "670433.28 K"},
 		{new(DPT_9003), -671088.64, "-671088.64 K/h", 0, "0.00 K/h", 670433.28, "670433.28 K/h"},
 		{new(DPT_9004), 0, "0.00 lx", 0, "0.00 lx", 670433.28, "670433.28 lx"},
@@ -40,7 +45,7 @@ func TestDPT_9001(t *testing.T) {
 		{new(DPT_9024), -671088.64, "-671088.64 kW", 0, "0.00 kW", 670433.28, "670433.28 kW"},
 		{new(DPT_9025), -671088.64, "-671088.64 l/h", 0, "0.00 l/h", 670433.28, "670433.28 l/h"},
 		{new(DPT_9026), -671088.64, "-671088.64 l/m²", 0, "0.00 l/m²", 670433.28, "670433.28 l/m²"},
-		{new(DPT_9027), -459.6, "-459.60 °F", 0, "0.00 °F", 670433.28, "670433.28 °F"},
+		{new(DPT_9027), -459.84, "-459.60 °F", 0, "0.00 °F", 670433.28, "670433.28 °F"},
 		{new(DPT_9028), 0, "0.00 km/h", 0, "0.00 km/h", 670433.28, "670433.28 km/h"},
 		{new(DPT_9029), 0, "0.00 g/m³", 0, "0.00 g/m³", 670433.28, "670433.28 g/m³"},
 		{new(DPT_9030), 0, "0.00 μg/m³", 0, "0.00 μg/m³", 670433.28, "670433.28 μg/m³"},
@@ -68,6 +73,84 @@ func TestDPT_9001(t *testing.T) {
 
 		if fmt.Sprintf("%s", e.Dpv) != e.MaxStr {
 			t.Errorf("%#v has wrong largest value [%v]. Should be [%s].", e.Dpv, e.Dpv, e.MaxStr)
+		}
+	}
+}
+
+func TestPackF16(t *testing.T) {
+	tests := []struct {
+		value float64
+		want  []byte
+	}{
+		{0, []byte{0, 0x00, 0x00}},
+		{0.01, []byte{0, 0x00, 0x01}},
+		{-0.01, []byte{0, 0x87, 0xFF}},
+		{20.47, []byte{0, 0x07, 0xFF}},
+		{-20.48, []byte{0, 0x80, 0x00}},
+		// Truncation would lead to 0.28.
+		{0.29, []byte{0, 0x00, 0x1D}},
+		// Tiny negative values are zero, not -20.48.
+		{-2.8e-17, []byte{0, 0x00, 0x00}},
+		{-0.004, []byte{0, 0x00, 0x00}},
+		{-0.006, []byte{0, 0x87, 0xFF}},
+		// Rounding up requires a larger exponent.
+		{20.476, []byte{0, 0x0C, 0x00}},
+		{40.95, []byte{0, 0x14, 0x00}},
+		// Limits.
+		{670433.28, []byte{0, 0x7F, 0xFE}},
+		{math.Inf(1), []byte{0, 0x7F, 0xFE}},
+		{-671088.64, []byte{0, 0xF8, 0x00}},
+		{math.Inf(-1), []byte{0, 0xF8, 0x00}},
+		{math.NaN(), []byte{0, 0x7F, 0xFF}},
+	}
+
+	for _, tt := range tests {
+		if got := packF16(tt.value); !bytes.Equal(got, tt.want) {
+			t.Errorf("packF16(%v) = % X, want % X", tt.value, got, tt.want)
+		}
+	}
+
+	var value float64
+	if err := unpackF16(packF16(math.NaN()), &value); !errors.Is(err, ErrInvalidData) {
+		t.Errorf("Unpacking NaN: got error %v, want %v", err, ErrInvalidData)
+	}
+}
+
+// Every value that can be received must survive a round trip.
+func TestF16_RoundTrip(t *testing.T) {
+	for raw := range 0x10000 {
+		var want, got float64
+
+		if err := unpackF16([]byte{0, byte(raw >> 8), byte(raw)}, &want); err != nil {
+			continue
+		}
+
+		if err := unpackF16(packF16(want), &got); err != nil {
+			t.Fatalf("%#04x: %v", raw, err)
+		}
+
+		if got != want {
+			t.Fatalf("%#04x: got %v, want %v", raw, got, want)
+		}
+	}
+}
+
+// The error must not exceed half a step of the smallest suitable exponent.
+func TestF16_Precision(t *testing.T) {
+	for value := -670000.0; value < 670000; value += 7.13 {
+		var got float64
+
+		if err := unpackF16(packF16(value), &got); err != nil {
+			t.Fatalf("%v: %v", value, err)
+		}
+
+		step := 0.01
+		for math.Abs(value) > 20.48*step/0.01 {
+			step *= 2
+		}
+
+		if math.Abs(got-value) > step/2+1e-9 {
+			t.Fatalf("%v: got %v, step is %v", value, got, step)
 		}
 	}
 }
