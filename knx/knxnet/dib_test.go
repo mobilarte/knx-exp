@@ -45,7 +45,8 @@ func TestDescriptionBlock_ManufacturerData(t *testing.T) {
 	}
 }
 
-// FuzzUnpack makes sure that no packet from the network can cause a panic.
+// FuzzUnpack makes sure that no packet from the network can cause a panic, neither when it is
+// unpacked nor when the result is packed again.
 func FuzzUnpack(f *testing.F) {
 	f.Add([]byte{6, 16, 2, 4, 0, 9, 3, 0xfe, 0})
 	f.Add(AllocAndPack(&ConnReq{Layer: TunnelLayerData}))
@@ -62,6 +63,10 @@ func FuzzUnpack(f *testing.F) {
 		f.Add([]byte{6, 16, byte(id >> 8), byte(id), 0, 10, 4, 1, 0, 0})
 	}
 
+	for _, tt := range packTests() {
+		f.Add(AllocAndPack(tt.srv))
+	}
+
 	f.Fuzz(func(_ *testing.T, data []byte) {
 		// Fix the total length, otherwise most inputs are rejected right away.
 		if len(data) >= 6 && len(data) <= 0xffff {
@@ -71,6 +76,13 @@ func FuzzUnpack(f *testing.F) {
 
 		var srv Service
 
-		_, _ = Unpack(data, &srv)
+		if _, err := Unpack(data, &srv); err != nil {
+			return
+		}
+
+		// Whatever has been received can be sent.
+		if packable, ok := srv.(ServicePackable); ok {
+			_ = AllocAndPack(packable)
+		}
 	})
 }

@@ -6,8 +6,6 @@ package knxnet
 
 import (
 	"net"
-
-	"github.com/mobilarte/knx-exp/knx/util"
 )
 
 // A DescriptionReq requests a description from a particular KNXnet/IP server via unicast.
@@ -43,12 +41,12 @@ func (DescriptionRes) Service() ServiceID {
 
 // Size returns the packed size of a Description Response.
 func (res DescriptionRes) Size() uint {
-	return res.DeviceHardware.Size() + res.SupportedServices.Size()
+	return sizeOf((*DescriptionBlock)(&res).packables(true))
 }
 
 // Pack assembles the Description Response structure in the given buffer.
 func (res *DescriptionRes) Pack(buffer []byte) {
-	util.PackSome(buffer, res.DeviceHardware, res.SupportedServices)
+	packAll(buffer, (*DescriptionBlock)(res).packables(true))
 }
 
 // Unpack parses the given service payload in order to initialize the Description Response.

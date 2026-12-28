@@ -86,15 +86,20 @@ func (dib *DeviceInformationBlock) Pack(buffer []byte) {
 	buf := make([]byte, friendlyNameMaxLen)
 	_, _ = util.PackString(buf, friendlyNameMaxLen, dib.FriendlyName)
 
+	// Always 6 bytes, even if the address is not set.
+	var hardwareAddr [6]byte
+
+	copy(hardwareAddr[:], dib.HardwareAddr)
+
 	util.PackSome(
 		buffer,
-		uint8(dib.Size()), uint8(dib.Type),
+		uint8(dib.Size()), uint8(DescriptionTypeDeviceInfo),
 		uint8(dib.Medium), uint8(dib.Status),
 		uint16(dib.Source),
 		uint16(dib.ProjectIdentifier),
 		dib.SerialNumber[:],
 		dib.RoutingMulticastAddress[:],
-		[]byte(dib.HardwareAddr),
+		hardwareAddr[:],
 		buf,
 	)
 }
@@ -151,7 +156,7 @@ func (sdib SupportedServicesDIB) Size() uint {
 func (sdib *SupportedServicesDIB) Pack(buffer []byte) {
 	util.PackSome(
 		buffer,
-		uint8(sdib.Size()), uint8(sdib.Type),
+		uint8(sdib.Size()), uint8(DescriptionTypeSupportedServiceFamilies),
 	)
 
 	offset := uint(2)
@@ -216,7 +221,7 @@ func (IpConfigDIB) Size() uint {
 func (ipconf *IpConfigDIB) Pack(buffer []byte) {
 	util.PackSome(
 		buffer,
-		uint8(ipconf.Size()), uint8(ipconf.Type),
+		uint8(ipconf.Size()), uint8(DescriptionTypeIPConfig),
 		ipconf.IpAddress[:], ipconf.SubnetMask[:], ipconf.DefaultGateway[:],
 		uint8(ipconf.IPCapabilities),
 		uint8(ipconf.IPAssignment),
@@ -233,7 +238,6 @@ func (ipconf *IpConfigDIB) Unpack(data []byte) (n uint, err error) {
 		ipconf.IpAddress[:], ipconf.SubnetMask[:], ipconf.DefaultGateway[:],
 		(*uint8)(&ipconf.IPCapabilities), (*uint8)(&ipconf.IPAssignment),
 	); err != nil {
-		fmt.Println(err)
 		return
 	}
 
@@ -264,7 +268,7 @@ func (CurConfigDIB) Size() uint {
 func (curconf *CurConfigDIB) Pack(buffer []byte) {
 	util.PackSome(
 		buffer,
-		uint8(curconf.Size()), uint8(curconf.Type),
+		uint8(curconf.Size()), uint8(DescriptionTypeIPCurrentConfig),
 		curconf.IpAddress[:], curconf.SubnetMask[:],
 		curconf.DefaultGateway[:], curconf.DHCPServer[:],
 		uint8(curconf.IPAssignment), curconf.Reserved,
@@ -282,7 +286,6 @@ func (curconf *CurConfigDIB) Unpack(data []byte) (n uint, err error) {
 		curconf.DefaultGateway[:], curconf.DHCPServer[:],
 		(*uint8)(&curconf.IPAssignment), &curconf.Reserved,
 	); err != nil {
-		fmt.Println(err)
 		return
 	}
 
@@ -308,12 +311,11 @@ func (knxaddr *KnxAddrDIB) Size() uint {
 // Pack assembles the device information structure in the given buffer.
 func (knxaddr *KnxAddrDIB) Pack(buffer []byte) {
 	util.PackSome(
-		buffer, uint8(knxaddr.Size()), uint8(knxaddr.Type),
+		buffer, uint8(knxaddr.Size()), uint8(DescriptionTypeKNXAddresses),
 	)
 
 	offset := uint(2)
 	for _, e := range knxaddr.KNXAddresses {
-		fmt.Println(e)
 		util.PackSome(buffer[offset:], uint16(e))
 		offset += 2
 	}
@@ -393,7 +395,7 @@ func (f *ServiceFamily) Unpack(data []byte) (n uint, err error) {
 }
 
 // DescriptionBlock is returned by a Search Request, a Description Request
-// or a DiagnosticRequest. Not all DIBs may be returned.
+// or a DiagnosticRequest. Not all DIBs may be returned. A DIB is present if its Type is set.
 type DescriptionBlock struct {
 	DeviceHardware    DeviceInformationBlock
 	SupportedServices SupportedServicesDIB
@@ -494,10 +496,75 @@ func (di *DescriptionBlock) Unpack(data []byte) (n uint, err error) {
 	return n, err
 }
 
+// packables returns the DIBs that are present. The first two are mandatory in search and
+// description responses, hence they can be requested in any case.
+func (di *DescriptionBlock) packables(mandatory bool) []util.Packable {
+	var dibs []util.Packable
+
+	if mandatory || di.DeviceHardware.Type != 0 {
+		dibs = append(dibs, &di.DeviceHardware)
+	}
+
+	if mandatory || di.SupportedServices.Type != 0 {
+		dibs = append(dibs, &di.SupportedServices)
+	}
+
+	if di.IpConfig.Type != 0 {
+		dibs = append(dibs, &di.IpConfig)
+	}
+
+	if di.CurConfig.Type != 0 {
+		dibs = append(dibs, &di.CurConfig)
+	}
+
+	if di.KnxAddr.Type != 0 {
+		dibs = append(dibs, &di.KnxAddr)
+	}
+
+	for i := range di.UnknownBlocks {
+		dibs = append(dibs, &di.UnknownBlocks[i])
+	}
+
+	return dibs
+}
+
+// sizeOf returns the total packed size.
+func sizeOf(items []util.Packable) uint {
+	var size uint
+	for _, item := range items {
+		size += item.Size()
+	}
+
+	return size
+}
+
+// packAll packs the items one after the other.
+func packAll(buffer []byte, items []util.Packable) {
+	var offset uint
+	for _, item := range items {
+		item.Pack(buffer[offset:])
+		offset += item.Size()
+	}
+}
+
 // UnknownDescriptionBlock is a placeholder for unknown DIBs.
 type UnknownDescriptionBlock struct {
 	Type DescriptionType
 	Data []byte
+}
+
+// The length field has one byte and includes itself and the type.
+const unknownBlockMaxData = 253
+
+// Size returns the packed size.
+func (u *UnknownDescriptionBlock) Size() uint {
+	return 2 + min(uint(len(u.Data)), unknownBlockMaxData)
+}
+
+// Pack assembles the block in the given buffer. Data that does not fit is cut off.
+func (u *UnknownDescriptionBlock) Pack(buffer []byte) {
+	size := u.Size()
+	util.PackSome(buffer, uint8(size), uint8(u.Type), u.Data[:size-2])
 }
 
 // Unpack Unknown Description Blocks into a buffer.

@@ -44,6 +44,25 @@ func (sel *Selector) Set(progMode bool, macAddr net.HardwareAddr) {
 	}
 }
 
+// Size returns the packed size.
+func (sel Selector) Size() uint {
+	if sel.SelectorType == MACSelector {
+		return 8
+	}
+
+	return 2
+}
+
+// Pack assembles the selector in the given buffer.
+func (sel *Selector) Pack(buffer []byte) {
+	util.PackSome(buffer, uint8(sel.Size()), uint8(sel.SelectorType))
+
+	if sel.SelectorType == MACSelector {
+		clear(buffer[2:8])
+		copy(buffer[2:8], sel.MACAddress)
+	}
+}
+
 func (sel *Selector) Unpack(data []byte) (n uint, err error) {
 	if n, err = util.UnpackSome(data, &sel.Length, (*uint8)(&sel.SelectorType)); err != nil {
 		return n, err
@@ -110,38 +129,17 @@ func (req *DiagnosticReq) SetSelector(progMode bool, macAddr net.HardwareAddr) {
 
 // Size returns the size of HostInfo plus the variable size of the selector.
 func (req DiagnosticReq) Size() uint {
-	// TBD may be wrong!
-	return req.HostInfo.Size() + uint(req.Length)
+	return req.HostInfo.Size() + req.Selector.Size()
 }
 
 // Pack copies the DiagnosticReq structure to the buffer.
 func (req DiagnosticReq) Pack(buffer []byte) {
-	util.PackSome(
-		buffer,
-		byte(8),
-		uint8(req.Protocol),
-		req.Address[:],
-		uint16(req.Port))
-
-	if req.SelectorType == PrgModeSelector {
-		util.PackSome(
-			buffer[8:],
-			req.Length,
-			uint8(req.SelectorType),
-		)
-	} else {
-		util.PackSome(
-			buffer[8:],
-			req.Length,
-			uint8(req.SelectorType),
-			req.MACAddress,
-		)
-	}
+	util.PackSome(buffer, &req.HostInfo, &req.Selector)
 }
 
-// DiagnosticRes is a Diagnostic Response from a KNXnet/IP server.
+// DiagnosticRes is a Diagnostic Response from a KNXnet/IP server. It repeats the selector of the
+// request, followed by the DIBs. Unlike the request, it does not contain a HostInfo.
 type DiagnosticRes struct {
-	HostInfo
 	Selector
 	DescriptionBlock
 }
@@ -153,32 +151,31 @@ func (DiagnosticRes) Service() ServiceID {
 
 // Size returns the packed size of a Diagnostic Response.
 func (res DiagnosticRes) Size() uint {
-	// TBD may be wrong!
-	return res.HostInfo.Size() + uint(res.Length)
+	return res.Selector.Size() + sizeOf(res.packables(false))
 }
 
 // Pack assembles the Diagnostic Response structure in the given buffer.
 func (res *DiagnosticRes) Pack(buffer []byte) {
-	util.PackSome(buffer, res.HostInfo, res.Selector)
+	res.Selector.Pack(buffer)
+	packAll(buffer[res.Selector.Size():], res.packables(false))
 }
 
 // Unpack parses the given service payload in order to initialize the Diagnostic Response.
 func (res *DiagnosticRes) Unpack(data []byte) (n uint, err error) {
-	return (*DescriptionBlock)(&res.DescriptionBlock).Unpack(data)
+	return util.UnpackSome(data, &res.Selector, &res.DescriptionBlock)
 }
 
 // BasicConfigurationReq shall be transmitted via multicast or optionally
-// via broadcast, p. 5, 9.
+// via broadcast, p. 5, 9. IPConfig is only sent if any of its fields is set.
 type BasicConfigurationReq struct {
 	HostInfo
 	Selector
 	IPConfig IpConfigDIB
 }
 
-// NewBasicConfigReq creates a new BasciConfigurationReq.
+// NewBasicConfigReq creates a new BasicConfigurationReq.
 func NewBasicConfigReq(addr net.Addr) (*BasicConfigurationReq, error) {
 	req := &BasicConfigurationReq{}
-	req.IPConfig.DefaultGateway = Address{192, 168, 1, 2}
 
 	var err error
 
@@ -195,7 +192,13 @@ func (BasicConfigurationReq) Service() ServiceID {
 }
 
 func (req BasicConfigurationReq) Size() uint {
-	return req.HostInfo.Size() + uint(req.Length)
+	size := req.HostInfo.Size() + req.Selector.Size()
+
+	if req.IPConfig != (IpConfigDIB{}) {
+		size += req.IPConfig.Size()
+	}
+
+	return size
 }
 
 func (req *BasicConfigurationReq) SetSelector(progMode bool, macAddr net.HardwareAddr) {
@@ -203,9 +206,23 @@ func (req *BasicConfigurationReq) SetSelector(progMode bool, macAddr net.Hardwar
 }
 
 func (req *BasicConfigurationReq) Pack(buffer []byte) {
-	util.PackSome(buffer, req.HostInfo, req.Selector)
+	util.PackSome(buffer, &req.HostInfo, &req.Selector)
+
+	if req.IPConfig != (IpConfigDIB{}) {
+		req.IPConfig.Pack(buffer[req.HostInfo.Size()+req.Selector.Size():])
+	}
 }
 
 func (req *BasicConfigurationReq) Unpack(data []byte) (n uint, err error) {
-	return util.UnpackSome(data, &req.HostInfo, &req.Selector)
+	var block DescriptionBlock
+
+	// The DIBs are optional.
+	n, err = util.UnpackSome(data, &req.HostInfo, &req.Selector, &block)
+	if err != nil {
+		return n, err
+	}
+
+	req.IPConfig = block.IpConfig
+
+	return n, nil
 }
