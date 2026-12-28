@@ -1,60 +1,154 @@
 # Changelog
 
-This log file describes briefly the changes made to code as of 2022-07-01 in 
-chronological order. The changes may be minor, important or cosmetic. 
-Some of these changes have been backported to `knx-go`.
+Notable changes to `knx-exp`, newest first. Versions follow the Git tags. Open
+issues are listed in [TODO.md](TODO.md).
 
-* Minor changes
- 
-    * Rewrote individual and group address parsing in `cemi/address.go`, 
-    added tests. This change may break code, as fewer addresses are 
-    now considered valid!
- 
-    * Added DescriptionRequest and DescriptionResponse in `knxnet/description.go` 
-    and `describe.go`. Parses DIBs that are not in sequence (seems to happen!) 
-    or unknown DIBs (like DescriptionTypeManufacturerData). Ignores, but logs, 
-    completely unknown DIB entries.
- 
-    * Rewrote `search.go` to use the same DIB parser as `description.go`.
- 
-    * Added DiagnosticRequest in `diagnostic.go` (unfinished, because 
-    I do not have a KNXnet/IP router that responds to diagnostics - 
-    reason: they are 14 years old).
+## Unreleased
 
-    * Rewrote all DPT tests, added many new DPTs, fixed ranges according 
-    to [03_07_02-Datapoint-Types-v02.02.01-AS.pdf](https://support.knx.org/hc/en/article_attachments/15392631105682).
+Changes since v1.0.0, as of 2026-12-28. Upgrading is recommended: malformed
+packets could crash or block a program using v1.0.0.
 
-    * Rewrote `dpt/types_registry.go`, no need for `setup()`.
+### Check before upgrading
 
-    * Rewrote github actions.
+- **Go 1.27 is required** (before: 1.26).
+- **Slow readers now lose messages.** Tunnels and routers queue up to 64 incoming
+  messages, and group clients another 64 events. When a queue is full, new
+  messages are dropped and logged through `util.Logger`. Before, nothing was
+  dropped, but goroutines piled up without limit and the order was not guaranteed.
+  Read from `Inbound()` continuously.
+- **DPT 7.003 and 7.004 are packed differently.** The value is in milliseconds, as
+  `Unit()` and `Unpack` already assumed. `DPT_7003(10).Pack()` now sends 1 instead
+  of 1000. `IsValid()` accepts up to 655350 ms and 6553500 ms.
+- **DPT 8.003 and 8.004 are now in milliseconds**, as `Unit()` already said. They
+  were converted as if the value were in seconds. `DPT_8003(10).Pack()` now sends 1
+  instead of 1000. If your code uses seconds, multiply by 1000. `String()` no longer
+  prints decimals.
+- **DPT 5.001, 5.003, 8.010 and 9.x are rounded** to the nearest value instead of being
+  truncated. Sent values can differ from v1.0.0 by one step. For example, 50 % is
+  sent as 128 instead of 127.
+- **DPT 9.001 and 9.027 stay within their range.** The lowest values sent are
+  -272.96 °C and -459.52 °F, instead of -273.12 and -459.84. Received values further
+  below the minimum return `ErrOutOfRange` instead of being raised to it.
+- **DPT 8.010 treats `0x7FFF` as invalid data.** `Unpack` returns `ErrInvalidData`,
+  and the largest value is 327.66 %.
+- **DPT 24.001 and 28.001 require the terminating zero byte.** `Unpack` returns
+  `ErrInvalidData` if it is missing. Before, the last character was lost.
+- **`DPT_9004.Unit()` returns "lx"** instead of "lux", the same as `String()`.
+- **`DPT_5003.String()` rounds** to whole degrees instead of truncating.
+- **`dpt.Produce("8.011")` returns a `DPT_8011`.** It returned a `DPT_8010`.
+- **`DiagnosticRes` has no `HostInfo` any more.** Diagnostic responses do not contain
+  one, and it was never filled in.
+- **`NewBasicConfigReq` no longer sets the gateway** to 192.168.1.2. Set `IPConfig`
+  yourself. It is only sent if at least one field is set.
+- **Packets with a wrong length are rejected.** `knxnet.Unpack` returns the new
+  `ErrPacketLength` if the length in the header does not match the data.
 
-    * MulticastLoopback option to routing (backported to `knx-go`). A 
-    program listening for messages will not see the messages sent by 
-    another program on the same machine unless MulticastLoopback is 
-    enabled in the listening program.
+### Fixed: malformed packets
 
-    * TCP connections for tunneling (from `knx-go`)
-    * Adding SendTimer to avoid flooding a KNXnet/IP server.
-    * Reworking RoutingBusy by adding random timer and memory to WaitTime.
-    * Diagnostics
+- A manufacturer data block (DIB) of 3 bytes crashed the program. Longer blocks
+  lost their last two bytes.
+- DIBs with a length below 2 or beyond the end of the packet could crash the
+  program or cause an endless loop. They now return an error.
+- A TCP header with a total length below 6 caused an endless loop or lost the
+  start of the next frame. The connection is now closed.
+- Truncated cEMI additional info, device descriptions, and DPT 24.001 and 28.001
+  values return an error instead of causing a panic.
+- cEMI application data that is shorter than its length field, or has length 0, is
+  rejected.
 
-    * Linting with golangci-lint, mainly formatting and modernizing 
-    code, reordering functions.
+### Fixed: connections
 
-    * Reduced the number of dependencies to a minimum, by eliminating 
-    the need for assert.
+- Errors while closing sockets no longer end the whole program through
+  `log.Fatal`. `Discover`, `DescribeTunnel` and the diagnostic functions return
+  them, the others log them.
+- Routers send on the configured `Interface`. Before, it was only used for
+  receiving.
+- The socket is closed if joining the multicast group fails.
 
-    * Rewrote parts with `math/rand.Read`.
+### Fixed: values and frames
 
-* Major changes [To be added shortly]
+- Tiny negative DPT 9.x values, such as the result of `0.3-0.1-0.2`, were sent as
+  -20.48. They are now sent as 0.
+- NaN is sent as `0x7FFF` ("invalid data") for DPT 8.010 and 9.x.
+- DPT 9.x accepts `0xFFFF`, which is -327.68 and not invalid data.
+- DPT 9.009 (air flow) supports negative values. They were sent as 0 and rejected
+  when received.
+- Diagnostic requests ask devices to reply to the multicast address. They contained
+  the unusable address `0.0.0.0`, at least on Windows.
+- Diagnostic responses are parsed correctly. The leading selector was read as a data
+  block, which caused errors or invented service families. The layout follows the
+  KNX specification 03_08_07 but has not been tested with a real device.
+- `SearchRes`, `DescriptionRes`, `DiagnosticRes` and `BasicConfigurationReq` can be
+  packed. `Pack` always panicked. All data blocks are now included.
+- The device information block is packed correctly without a hardware address. The
+  name was shifted by 6 bytes.
+- `ControlField2.Hops()` returned the wrong bits.
+- `LRawInd.MessageCode()` returned the code of L_Raw.con.
+- `AppData.Pack` clears the header bytes, so reused buffers no longer leak old bits
+  into the frame.
+- `util.PackString` panicked if the text did not fit. It now truncates the text,
+  always ends it with a zero byte, and returns an error if the buffer is too small.
 
-    * Investigate how Go handles multicast, some strange behaviour 
-    like when multicast is forwarded to all interfaces on Windows.
+### Added
 
-# Future
+- `DiagnosticReq` and `BasicConfigurationReq` can be unpacked.
+- Tests for malformed packets, TCP framing, bursts of group events, and rounding, and
+  the fuzz test `FuzzUnpack` for the packet parser.
 
-* Better pointers to the official KNX documentation in the code.
+### Changed
 
-* SecureTunneling.
+- `knxnet` no longer prints to standard output.
+- Updated `golang.org/x/net` to 0.65.0, `golang.org/x/text` to 0.45.0 and
+  `golang.org/x/sys` to 0.51.0.
+- Updated the GitHub actions and pinned `golangci-lint` to 2.14.0.
 
-* More examples.
+## v1.0.0 (2026-03-12)
+
+First tagged version. It covers all changes since the import from
+[knx-go](https://github.com/vapourismo/knx-go) on 2022-07-05. Some of them were
+also contributed back to `knx-go`.
+
+### Differences from knx-go that can break code
+
+- Individual and group addresses are checked when parsed from a string. Values out
+  of range and the address zero return an error.
+- `NewGroupAddr2` takes a `uint16` as second argument, so that the full sub group
+  range 0 to 2047 can be used.
+- DPT value ranges follow
+  [Datapoint Types v02.02.01](https://support.knx.org/hc/en/article_attachments/15392631105682).
+- Only the latest stable Go version is supported.
+
+### Added
+
+- `DescribeTunnel` requests the description of a single KNXnet/IP server. The
+  parser accepts information blocks in any order and skips unknown ones.
+- Diagnostic requests by MAC address or programming mode. Unfinished, as no device
+  that answers them was available for testing.
+- Tunnelling over TCP (`TunnelConfig.UseTCP`), taken from `knx-go`.
+- `RouterConfig.MulticastLoopbackEnabled`. A program only sees the messages of
+  other programs on the same machine if this is enabled in the listening program.
+- `RouterConfig.PostSendPauseDuration`, a pause after sending that avoids flooding a
+  KNXnet/IP server.
+- A random additional wait time when a router reports that it is busy.
+- The `dpt.Datapoint` interface, which combines a value with its unit and text.
+- 48 datapoint types:
+  - 2.001, 2.002, 3.007, 3.008
+  - 5.005, 5.006, 5.010, 6.001, 6.010, 7.600
+  - 8.001 to 8.007, 8.010, 8.011, 8.012
+  - 9.009, 9.029, 9.030
+  - 1.1200, 1.1201, 12.100, 12.101, 12.102, 12.1200, 12.1201, 13.1200, 13.1201
+  - 14.080, 14.1200
+  - 19.001, 20.002, 20.003, 20.014, 20.102, 20.105, 21.001, 21.002
+  - 24.001, 29.010, 29.011, 29.012, 232.600, 242.600
+
+### Changed
+
+- `Discover` returns the same description types as `DescribeTunnel`.
+- Datapoint conversion uses generics, and the type registry was simplified.
+- The datapoint tests were rewritten.
+- The `testify` dependency was removed. Only `golang.org/x` packages remain.
+- Checks run on Linux, macOS and Windows, with `golangci-lint`.
+
+### Fixed
+
+- Data races in the tunnel client.

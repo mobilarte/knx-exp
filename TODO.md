@@ -1,0 +1,224 @@
+# TODO
+
+Remarks from a project review on 2026-12-28 (commit `07c0a03` plus the
+uncommitted `go.mod`/`go.sum` update).
+
+Baseline: build, `go vet`, `gofmt`, `golangci-lint` and all tests (also with
+`-race`) pass. None of the bugs below is caught by the existing tests.
+
+**[confirmed]** = reproduced with a throwaway test. **[by reading]** = derived
+from the code only; reproduce before fixing.
+
+## 1. Critical: can be triggered from the network
+
+Fixed on 2026-12-28, with regression tests in `knx/knxnet/dib_test.go` and
+`socket_test.go`. The text below describes the state before the fix.
+
+- [x] **A 3-byte manufacturer DIB crashes the process** [confirmed].
+  `knx/knxnet/dib.go:476` slices `data[n+2 : n+uint(length)-2]`. With
+  `length == 3` this panics (`slice bounds out of range [2:1]`) in the receive
+  goroutine, where callers cannot recover it. The end should be
+  `n+uint(length)`. With other lengths the last two data bytes are lost.
+  A router socket decodes every service type, so one UDP packet to port 3671
+  is enough.
+- [x] **A TCP header with total length 0 causes an endless busy loop**
+  [confirmed, about 400,000 iterations in 300 ms]. `knx/knxnet/socket.go:272`
+  reads zero bytes, never consumes the header and peeks at it again. Lengths
+  1 to 5 lose framing. Treat `totalLen < 6` as an error and close.
+
+## 2. High: wrong behaviour in normal use
+
+- [x] **`GroupRouter` drops events** [confirmed: 1 of 20 delivered in a burst].
+  `knx/router.go:239` creates `inbound` unbuffered, while `serveGroupInbound`
+  drops whatever cannot be delivered immediately. Use `inboundBufferSize`, as
+  `NewGroupTunnel` does (20 of 20 delivered). Fixed on 2026-12-28.
+- [x] **Tiny negative values are sent as -20.48** [confirmed], for all DPT 9.x
+  types that allow negative values. `packF16` (`knx/dpt/formats.go:247`) adds
+  2048 to the mantissa; for `-2.8e-17` (the result of `0.3-0.1-0.2`) the sum
+  rounds to 2048, leaving only the sign bit. Round to an integer first, then
+  encode the sign. Fixed on 2026-12-28.
+- [x] **DPT 9.x truncates instead of rounding** [confirmed]. 0.29 °C became
+  0.28 °C, and 216 of the 4096 values from -20.48 to 20.47 changed in a round
+  trip. Fixed on 2026-12-28.
+- [x] **DPT 5.001 and 5.003 truncate instead of rounding** [confirmed]. 26 of 256
+  raw bytes changed in a round trip for 5.001 and 2 of 256 for 5.003.
+  `DPT_5003.String()` truncated as well. Fixed on 2026-12-28.
+- [x] **DPT 8.003 and 8.004 use the wrong scale** [confirmed]. They convert as
+  if the value were in seconds, but `Unit()` and `String()` say "ms". 10 ms is
+  packed as 1000 instead of 1. DPT 7.003 and 7.004 do it correctly. This changes
+  the meaning of existing values, so note it in the changelog. The specification
+  agrees: unit ms, resolution 10 ms and 100 ms (p. 37). Fixed on 2026-12-28.
+- [x] **`DiagnosticRes.Unpack` does not skip the leading fields** [confirmed].
+  `knx/knxnet/diagnostic.go` parses the whole body as DIBs, although the struct
+  has `HostInfo` and `Selector` first. A leading selector gives either
+  `unexpected EOF` or invented service families. Fixed on 2026-12-28: a response is
+  a selector followed by DIBs, without `HostInfo`, as in Wireshark's dissector.
+- [x] Confirm the diagnostic layout with 03_08_07. Figures 1 to 3 match, and the example
+  frames of clause 5 are used as tests.
+- [x] **Four `Pack` methods always panic** [confirmed]: `SearchRes`,
+  `DescriptionRes`, `DiagnosticRes`, `BasicConfigurationReq`. They pass values
+  to `util.PackSome`, but `Pack` has a pointer receiver. `Size()` and `Pack()` of
+  the last two also omitted the DIBs and `IPConfig`. Fixed on 2026-12-28.
+
+### Deviations from the KNX specification
+
+Checked on 2026-12-28 against 03_07_02 Datapoint Types v02.02.01. The fixes to
+5.001, 5.003, 7.003, 7.004, 8.011 and the 9.x encoding conform to it. The
+points below did not. All were [confirmed] and fixed on 2026-12-28.
+
+- [x] **9.x: valid data `0xFFFF` is rejected.** Only `0x7FFF` means invalid data
+  (p. 39). `0xFFFF` is -327.68. Fix the mask in `unpackF16`.
+- [x] **9.009 does not allow negative values.** The range is -671088.64 to
+  670433.28 m³/h (p. 39). `Pack` sends -10 as 0, `Unpack` returns `ErrOutOfRange`.
+- [x] **9.001 and 9.027 send a value below their minimum.** -273 °C is sent as
+  -273.12 and -459.6 °F as -459.84, outside the ranges on p. 39 and 40. The closest
+  values inside are -272.96 and -459.52. A strict receiver may reject the current
+  ones. `Unpack` also turns any lower value into the minimum, without an error.
+- [x] **8.010 truncates and ignores "invalid data".** 0.29 % is sent as 0.28 %, and
+  4584 of 65535 raw values change in a round trip. `0x7FFF` shall mean invalid data
+  (p. 37), but `Unpack` returns 327.67 and `Pack` can send it.
+- [x] **24.001 and 28.001 do not check the terminating zero byte** (p. 60, 65).
+  `Unpack` always removes the last byte, so "ab" without a terminator becomes "a".
+
+## 3. Medium: connection handling
+
+Tunnel (`knx/tunnel.go`)
+
+- [ ] **`Close()` blocks during a reconnect** [confirmed: 2.8 s with a 3 s
+  timeout; 10 s by default]. `requestConn` does not watch `conn.done`.
+- [ ] **A pending `Send` delays a reconnect** [by reading]. `requestTunnel` holds
+  `seqMu` while waiting for the ack, and `requestConn` needs `seqMu` to reset the
+  sequence number. Packets are not processed until `Send` times out.
+- [ ] **A send timeout leaves the sequence number in doubt** [by reading]. If the
+  gateway got the request but its ack was lost, the next, different telegram
+  reuses the number and can be discarded as a duplicate while `Send` reports
+  success. Reconnect after an ack timeout.
+- [ ] **No reconnect if the socket closes** [by reading]. `errInboundClosed` ends
+  the worker, so a dropped TCP connection is final. Either redial or document
+  that the caller must.
+- [ ] **Heartbeats can overlap** [by reading]. Interval and response timeout are
+  both 10 s, and each heartbeat runs in its own goroutine. After a reconnect, an
+  old one can stay blocked until `Close()`.
+
+Router (`knx/router.go`)
+
+- [x] **Resent messages were stored again** [confirmed: 4 sent, 4 resent, 8
+  retained]. Duplicates displaced real history and were resent on the next
+  `RoutingLost`. Fixed on 2026-12-28.
+- [ ] **RoutingBusy wait is capped at 50 ms** (`maxWaitTime`, line 62), even if
+  the router asks for longer. Check against the routing specification.
+- [x] Simplify the nested loop in `getLastMessages`.
+- [ ] The retainer keeps the caller's message by reference (existing TODO in
+  `send`). Later changes by the caller alter what is resent.
+- [ ] A zero `RouterConfig` leaves `PostSendPauseDuration` at 0, although the
+  `NewRouter` comment promises defaults. Fix the code or the comment.
+
+Sockets and discovery
+
+- [ ] **Receive goroutine leaks after `Close()`** [confirmed]. It blocks on
+  `inbound <- payload` when nobody reads. `Discover`, `Diagnostic*` and
+  `DescribeTunnel` stop reading at their timeout, so late answers trigger it.
+  Add a `done` channel to the sockets.
+- [ ] **Busy loop if the socket fails** [by reading]. Those three functions do not
+  check whether `Inbound()` is closed and spin until the timeout.
+- [ ] **`DescribeTunnel` returns `nil, nil` on timeout**, inviting a nil
+  dereference. Return an error.
+- [x] **Diagnostic requests advertised `0.0.0.0:3671`** as the reply address
+  [confirmed on Windows]. They now contain the multicast address, like `Discover` and
+  the example in 03_08_07 (p. 11). Fixed on 2026-12-28.
+- [ ] Any UDP read error ends the receiver. Check on Linux whether an ICMP "port
+  unreachable" does this to a tunnel; it did not in a loopback test on Windows.
+
+## 4. Low: datapoint types and API
+
+- [ ] DPT 24.001 and 28.001 document truncation to 254 characters but do not
+  truncate [confirmed: 300 characters give 302 bytes]. For 28.001, do not cut
+  inside a UTF-8 sequence.
+- [ ] `IsValid()` of 16.001 and 24.001 counts UTF-8 bytes, not characters. 14
+  umlauts are reported as invalid for 16.001 [confirmed]. 24.001 also accepts
+  255, not 254.
+- [ ] DPT 19.001: `Unpack` without a date (NY and ND set) gives 1899-11-30
+  [confirmed]. The received weekday is discarded. `Pack` overwrites the caller's
+  `WD` and `SUTI`, so a public holiday cannot be expressed.
+- [ ] Invalid input is handled inconsistently: 17.001 silently turns it into scene
+  63, 10.001 and 11.001 pack zeros, 18.001 returns an error on `Unpack`. Choose
+  one rule. `Pack()` cannot return an error, so document `IsValid()` as the check.
+- [ ] 17.001 displays scenes as 0-63, 18.001 as 1-64. The specification recommends
+  1-64 for 18.001 (p. 49).
+- [ ] 3.007 and 3.008: step code 0 means "break"/stop, but `String()` prints
+  "Increase by 0" or "Decrease by 0". For 3.008, 0 and 1 mean up and down, not
+  decrease and increase (p. 30).
+- [x] 9.004: `Unit()` returned "lux", `String()` prints "lx". Both are "lx" now.
+- [ ] `DPT_8012.Unit` and `IsValid` of 3.007/3.008 have pointer receivers, unlike
+  the other types, so they are missing from the value's method set.
+- [ ] `IsValid()` exists only on some types and is in no interface. Consider an
+  optional `Validator` interface.
+- [ ] `ListSupportedTypes()` returns a random order. Sort it.
+- [ ] `GroupEvent.Command` is not checked when sending, and data over 255 bytes is
+  silently cut in `AppData.Pack`. Return errors from `Send`.
+- [ ] `cemi.LData` with `Data == nil` panics in `Size()` [by reading].
+
+- [ ] 7.003 and 7.004 truncate to their resolution: 19 ms is sent as 10 ms. Values out
+  of range are not limited. Handle both like 8.003 (`roundV16`).
+
+## 5. Cleanup
+
+- [x] Remove `fmt.Println` from `knx/knxnet/dib.go`.
+  A library should not write to stdout.
+- [x] `NewBasicConfigReq` hard-coded the gateway `192.168.1.2`. Removed.
+- [ ] `BasicConfResetService` (REMOTE_RESET_REQUEST) is defined but not implemented:
+  selector, command (1 = restart, 2 = factory reset), reserved byte (03_08_07, p. 8).
+- [ ] `BasicConfigurationReq` keeps only the IP configuration block. The specification
+  allows several, such as KNX addresses (03_08_07, p. 8 and 9).
+- [ ] `Selector.Set(false, nil)` creates selector type 0, which 03_08_07 does not define
+  (p. 9). Return an error or document it.
+- [ ] Resolve the length checks marked TODO in `knxnet/router.go`.
+- [ ] `util.Logger` is an unsynchronised global. Document that it must be set
+  before any connection is opened, or make it safe to change.
+- [ ] Fix comments with the wrong number: `DPT_8006`
+  (8.005), `DPT_12101` and `DPT_12102` (12.100).
+
+## 6. Tests
+
+| Package      | Coverage |
+|--------------|---------:|
+| `knx/knxnet` |   13.2 % |
+| `knx`        |   27.5 % |
+| `knx/dpt`    |   42.1 % |
+| `knx/util`   |   45.8 % |
+| `knx/cemi`   |   64.2 % |
+
+- [x] Add a fuzz test for `knxnet.Unpack` (`FuzzUnpack`). It also reaches
+  `cemi.Unpack` through routing and tunnelling packets.
+- [ ] Run `FuzzUnpack` in CI for a short time.
+- [ ] Add pack/unpack round trips for every service and every registered DPT. The
+  DPT tests mostly check `Unpack` and `String()`, which hid the scaling errors.
+- [ ] Test the router's reaction to `RoutingBusy`.
+- [ ] Test the sockets over loopback: short lengths, closing, no reader.
+- [ ] Add captured frames from real devices for search, description and diagnostics.
+
+## 7. Project and documentation
+
+- [ ] `README.md` says Go 1.18 is enough, but `go.mod` requires 1.27.0. Correct the
+  README, or lower `go.mod` (the code needs at least 1.24 for `strings.SplitSeq`).
+- [ ] CI uses only `stable`. If older Go versions are to be supported, test the
+  minimum as well.
+- [ ] Add `govulncheck` to CI.
+- [ ] CI runs twice for pull requests from branches in this repository (`push` on
+  all branches plus `pull_request`).
+- [ ] Commit the pending `golang.org/x/*` updates; tests pass with them.
+- [ ] Decide on `knx/secure/`. It is untracked and holds only two links. The other local
+  files and `docs/` are in `.gitignore`.
+- [ ] `EXAMPLES.md` describes `knxbridge`, which is not in this repository.
+- [x] Rewrite `CHANGELOG.md`.
+- [ ] Tag a new release once sections 1 and 2 are fixed (the only tag is `v1.0.0`).
+- [ ] State in the README that KNX IP Secure and Data Secure are not supported and
+  traffic is unencrypted.
+
+## Suggested order
+
+1. Section 1, together with the fuzz tests.
+2. The `GroupRouter` buffer: a one-line fix.
+3. DPT 9.x, 5.x and 8.x, with round-trip tests.
+4. Socket shutdown, then tunnel reconnect.
+5. The rest.

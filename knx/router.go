@@ -85,39 +85,12 @@ func NewRouter(multicastAddress string, config RouterConfig) (*Router, error) {
 }
 
 // Send transmits a packet.
-func (router *Router) Send(data cemi.Message) (err error) {
+func (router *Router) Send(data cemi.Message) error {
 	if data == nil {
 		return errors.New("nil-pointers are not sendable")
 	}
 
-	// We lock this before doing any sending so the server goroutine can adjust the flow control.
-	router.sendMu.Lock()
-
-	defer func() {
-		// This is called as a goroutine in order to not block the return of Send.
-		go func() {
-			if err == nil && router.postSendPause > 0 {
-				time.Sleep(router.postSendPause)
-			}
-
-			router.sendMu.Unlock()
-		}()
-	}()
-
-	err = router.sock.Send(&knxnet.RoutingInd{Payload: data})
-	if err == nil {
-		// Store this for potential resending.
-		// TODO: Ensure that the retained value is independent from the parameter, i.e. not modified
-		//       when the user changes a member of data.
-		router.retainer.PushBack(data)
-
-		// We don't want to keep more messages than necessary. The overhead needs to be removed.
-		for uint(router.retainer.Len()) > router.config.RetainCount {
-			router.retainer.Remove(router.retainer.Front())
-		}
-	}
-
-	return err
+	return router.send(data, true)
 }
 
 // Inbound returns the channel which transmits incoming data. The channel will be closed when the
@@ -143,34 +116,53 @@ func (router *Router) pushInbound(msg cemi.Message) {
 	}
 }
 
+// send transmits a packet. Messages that are resent must not be retained, because the retainer
+// already contains them.
+func (router *Router) send(data cemi.Message, retain bool) (err error) {
+	// We lock this before doing any sending so the server goroutine can adjust the flow control.
+	router.sendMu.Lock()
+
+	defer func() {
+		// This is called as a goroutine in order to not block the return of Send.
+		go func() {
+			if err == nil && router.postSendPause > 0 {
+				time.Sleep(router.postSendPause)
+			}
+
+			router.sendMu.Unlock()
+		}()
+	}()
+
+	err = router.sock.Send(&knxnet.RoutingInd{Payload: data})
+	if err == nil && retain {
+		// Store this for potential resending.
+		// TODO: Ensure that the retained value is independent from the parameter, i.e. not modified
+		//       when the user changes a member of data.
+		router.retainer.PushBack(data)
+
+		// We don't want to keep more messages than necessary. The overhead needs to be removed.
+		for uint(router.retainer.Len()) > router.config.RetainCount {
+			router.retainer.Remove(router.retainer.Front())
+		}
+	}
+
+	return err
+}
+
 // getLastMessages returns the last count messages from the retainer in FIFO order.
 func (router *Router) getLastMessages(count uint16) []cemi.Message {
-	if int(count) > router.retainer.Len() {
-		count = uint16(router.retainer.Len())
+	messages := make([]cemi.Message, min(int(count), router.retainer.Len()))
+
+	elem := router.retainer.Back()
+	for i := len(messages) - 1; i >= 0; i-- {
+		messages[i] = elem.Value.(cemi.Message)
+		elem = elem.Prev()
 	}
-	messages := make([]cemi.Message, 0, count)
-	// Start from the front if we need all messages, or skip to the (len-count)th element.
-	start := router.retainer.Len() - int(count)
-	i := 0
-	for elem := router.retainer.Front(); elem != nil; elem = elem.Next() {
-		if i >= start {
-			messages = append(messages, elem.Value.(cemi.Message))
-		}
-		i++
-		elem := router.retainer.Back()
-		for i := len(messages) - 1; i >= 0 && elem != nil; i-- {
-			if msg, ok := elem.Value.(cemi.Message); ok {
-				messages[i] = msg
-			} else {
-				util.Log(router, "Warning: retainer contains non-cemi.Message type")
-			}
-			elem = elem.Prev()
-		}
-	}
+
 	return messages
 }
 
-// resendLost resends the last count messages.
+// resendLost resends the last count messages. They stay in the retainer.
 func (router *Router) resendLost(count uint16) {
 	router.sendMu.Lock()
 	defer router.sendMu.Unlock()
@@ -216,10 +208,10 @@ func (router *Router) serve() {
 	}
 }
 
-// sendMultiple sends each message from the slice. Doesn't matter if one fails, all will be tried.
+// sendMultiple resends each message from the slice. Doesn't matter if one fails, all will be tried.
 func (router *Router) sendMultiple(messages []cemi.Message) {
 	for _, message := range messages {
-		err := router.Send(message)
+		err := router.send(message, false)
 		if err != nil {
 			util.Log(router, "Error sendMultiple: %v", err)
 		}
