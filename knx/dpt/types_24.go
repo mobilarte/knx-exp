@@ -37,6 +37,11 @@ func (d *DPT_24001) Unpack(data []byte) error {
 		return ErrInvalidLength
 	}
 
+	// The string must be terminated by a NULL character.
+	if data[len(data)-1] != 0x00 {
+		return ErrInvalidData
+	}
+
 	buffer := make([]rune, len(data[1:len(data)-1]))
 
 	for i, c := range data[1 : len(data)-1] {

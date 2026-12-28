@@ -22,6 +22,11 @@ func (d *DPT_28001) Unpack(data []byte) error {
 		return ErrInvalidLength
 	}
 
+	// The string must be terminated by a NULL character.
+	if data[len(data)-1] != 0x00 {
+		return ErrInvalidData
+	}
+
 	var buf = data[1 : len(data)-1]
 
 	*d = DPT_28001(buf)

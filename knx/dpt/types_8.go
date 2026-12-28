@@ -5,6 +5,7 @@ package dpt
 
 import (
 	"fmt"
+	"math"
 )
 
 // DPT_8001 represents DPT 8.001 (G) / DPT_Value_2_Count.
@@ -49,11 +50,12 @@ func (d DPT_8002) String() string {
 	return fmt.Sprintf("%d ms", d)
 }
 
-// DPT_8003 represents DPT 8.002 (G) / DPT_DeltaTime10Msec.
+// DPT_8003 represents DPT 8.003 (G) / DPT_DeltaTime10Msec.
+// The value is in milliseconds, with a resolution of 10 ms.
 type DPT_8003 float32
 
 func (d DPT_8003) Pack() []byte {
-	return packV16(int16(d * 100))
+	return packV16(roundV16(float64(d) / 10))
 }
 
 func (d *DPT_8003) Unpack(data []byte) error {
@@ -63,7 +65,7 @@ func (d *DPT_8003) Unpack(data []byte) error {
 		return err
 	}
 
-	*d = DPT_8003(float32(value) / 100)
+	*d = DPT_8003(float32(value) * 10)
 
 	return nil
 }
@@ -73,19 +75,19 @@ func (d DPT_8003) Unit() string {
 }
 
 func (d DPT_8003) IsValid() bool {
-	// TBD
-	return true
+	return d >= -327680 && d <= 327670
 }
 
 func (d DPT_8003) String() string {
-	return fmt.Sprintf("%f ms", d)
+	return fmt.Sprintf("%.0f ms", float32(d))
 }
 
 // DPT_8004 represents DPT 8.004 (G) / DPT_DeltaTime100Msec.
+// The value is in milliseconds, with a resolution of 100 ms.
 type DPT_8004 float32
 
 func (d DPT_8004) Pack() []byte {
-	return packV16(int16(d * 10))
+	return packV16(roundV16(float64(d) / 100))
 }
 
 func (d *DPT_8004) Unpack(data []byte) error {
@@ -95,7 +97,7 @@ func (d *DPT_8004) Unpack(data []byte) error {
 		return err
 	}
 
-	*d = DPT_8004(float32(value) / 10)
+	*d = DPT_8004(float32(value) * 100)
 
 	return nil
 }
@@ -104,8 +106,12 @@ func (d DPT_8004) Unit() string {
 	return "ms"
 }
 
+func (d DPT_8004) IsValid() bool {
+	return d >= -3276800 && d <= 3276700
+}
+
 func (d DPT_8004) String() string {
-	return fmt.Sprintf("%f ms", d)
+	return fmt.Sprintf("%.0f ms", float32(d))
 }
 
 // DPT_8005 represents DPT 8.005 (G) / DPT_DeltaTimeSec.
@@ -166,21 +172,16 @@ func (d DPT_8007) String() string {
 }
 
 // DPT_8010 represents DPT 8.010 (G) / DPT_Percent_V16.
+// The encoded value 0x7FFF (327.67 %) denotes invalid data, which leaves 327.66 % as the largest
+// value. NaN is sent as invalid data.
 type DPT_8010 float64
 
 func (d DPT_8010) Pack() []byte {
-	var approx int16
-
-	b := float64(d) * 100
-	if b < -32768 {
-		approx = -32768
-	} else if b > 32767 {
-		approx = 32767
-	} else {
-		approx = int16(b)
+	if math.IsNaN(float64(d)) {
+		return packV16(int16(math.MaxInt16))
 	}
 
-	return packV16(approx)
+	return packV16(min(roundV16(float64(d)*100), math.MaxInt16-1))
 }
 
 func (d *DPT_8010) Unpack(data []byte) error {
@@ -189,6 +190,10 @@ func (d *DPT_8010) Unpack(data []byte) error {
 	err := unpackV16(data, &b)
 	if err != nil {
 		return err
+	}
+
+	if b == math.MaxInt16 {
+		return ErrInvalidData
 	}
 
 	*d = DPT_8010(float64(b) / 100)
@@ -201,7 +206,7 @@ func (d DPT_8010) Unit() string {
 }
 
 func (d DPT_8010) IsValid() bool {
-	return float64(d) >= -327.68 && float64(d) <= 327.67
+	return float64(d) >= -327.68 && float64(d) <= 327.66
 }
 
 func (d DPT_8010) String() string {

@@ -23,8 +23,8 @@ func TestDPT_9001(t *testing.T) {
 		MaxStr    string
 	}
 
-	// The smallest values of 9.001 and 9.027 cannot be represented. The next lower value is sent
-	// instead and corrected when unpacking.
+	// The smallest values of 9.001 and 9.027 cannot be represented. Some devices send the next lower
+	// value instead, which is corrected when unpacking.
 	var types_9 = []DPT9{
 		{new(DPT_9001), 20.48, "20.48 °C", 0, "0.00 °C", 670433.28, "670433.28 °C"},
 		{new(DPT_9001), -273.12, "-273.00 °C", 0, "0.00 °C", 670433.28, "670433.28 °C"},
@@ -35,7 +35,7 @@ func TestDPT_9001(t *testing.T) {
 		{new(DPT_9006), 0, "0.00 Pa", 0, "0.00 Pa", 670433.28, "670433.28 Pa"},
 		{new(DPT_9007), 0, "0.00 %", 0, "0.00 %", 670433.28, "670433.28 %"},
 		{new(DPT_9008), 0, "0.00 ppm", 0, "0.00 ppm", 670433.28, "670433.28 ppm"},
-		{new(DPT_9009), 0, "0.00 m³/h", 0, "0.00 m³/h", 670433.28, "670433.28 m³/h"},
+		{new(DPT_9009), -671088.64, "-671088.64 m³/h", 0, "0.00 m³/h", 670433.28, "670433.28 m³/h"},
 		{new(DPT_9010), -671088.64, "-671088.64 s", 0, "0.00 s", 670433.28, "670433.28 s"},
 		{new(DPT_9011), -671088.64, "-671088.64 ms", 0, "0.00 ms", 670433.28, "670433.28 ms"},
 		{new(DPT_9020), -671088.64, "-671088.64 mV", 0, "0.00 mV", 670433.28, "670433.28 mV"},
@@ -151,6 +151,51 @@ func TestF16_Precision(t *testing.T) {
 
 		if math.Abs(got-value) > step/2+1e-9 {
 			t.Fatalf("%v: got %v, step is %v", value, got, step)
+		}
+	}
+}
+
+// Only 0x7FFF denotes invalid data.
+func TestF16_InvalidData(t *testing.T) {
+	var value float64
+
+	if err := unpackF16([]byte{0, 0x7F, 0xFF}, &value); !errors.Is(err, ErrInvalidData) {
+		t.Errorf("0x7FFF: got error %v, want %v", err, ErrInvalidData)
+	}
+
+	if err := unpackF16([]byte{0, 0xFF, 0xFF}, &value); err != nil || value != -327.68 {
+		t.Errorf("0xFFFF: got %v and error %v, want -327.68", value, err)
+	}
+}
+
+func TestDPT_9_Minimum(t *testing.T) {
+	tests := []struct {
+		dpv  DatapointValue
+		want float64
+	}{
+		{new(DPT_9001(-272.96)), -272.96},
+		{new(DPT_9001(-273)), -272.96},
+		{new(DPT_9001(-1000)), -272.96},
+		{new(DPT_9001(math.Inf(-1))), -272.96},
+		{new(DPT_9009(-10)), -10},
+		{new(DPT_9009(-1e6)), -671088.64},
+		{new(DPT_9027(-459.52)), -459.52},
+		{new(DPT_9027(-459.6)), -459.52},
+		{new(DPT_9027(-1000)), -459.52},
+	}
+
+	for _, tt := range tests {
+		var got float64
+
+		if err := unpackF16(tt.dpv.Pack(), &got); err != nil || got != tt.want {
+			t.Errorf("%T(%v): got %v and error %v, want %v", tt.dpv, tt.dpv, got, err, tt.want)
+		}
+	}
+
+	// Lower values are errors.
+	for _, dpv := range []DatapointValue{new(DPT_9001), new(DPT_9027)} {
+		if err := dpv.Unpack(packF16(-500.0)); !errors.Is(err, ErrOutOfRange) {
+			t.Errorf("%T: got error %v, want %v", dpv, err, ErrOutOfRange)
 		}
 	}
 }

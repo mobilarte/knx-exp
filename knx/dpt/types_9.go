@@ -11,8 +11,9 @@ import (
 type DPT_9001 float64
 
 func (d DPT_9001) Pack() []byte {
-	if d <= -273 {
-		return packF16(-273.12)
+	// -273 cannot be represented. This is the closest value within the valid range.
+	if d < -272.96 {
+		return packF16(-272.96)
 	} else if d > 670433.28 {
 		return packF16(670433.28)
 	} else {
@@ -26,7 +27,8 @@ func (d *DPT_9001) Unpack(data []byte) error {
 		return err
 	}
 
-	if value < -273 {
+	// Some devices send the next lower value for -273, which cannot be represented.
+	if value == -273.12 {
 		value = -273
 	}
 	// Check the value for valid range
@@ -314,8 +316,8 @@ func (d DPT_9008) String() string {
 type DPT_9009 float64
 
 func (d DPT_9009) Pack() []byte {
-	if d <= 0 {
-		return packF16(0.0)
+	if d < -671088.64 {
+		return packF16(-671088.64)
 	} else if d > 670433.28 {
 		return packF16(670433.28)
 	} else {
@@ -331,7 +333,7 @@ func (d *DPT_9009) Unpack(data []byte) error {
 	}
 
 	// Check the value for valid range
-	if value < 0 || value > 670433.28 {
+	if value < -671088.64 || value > 670433.28 {
 		return ErrOutOfRange
 	}
 
@@ -685,8 +687,9 @@ func (d DPT_9026) String() string {
 type DPT_9027 float64
 
 func (d DPT_9027) Pack() []byte {
-	if d <= -459.6 {
-		return packF16(-459.84)
+	// -459.6 cannot be represented. This is the closest value within the valid range.
+	if d < -459.52 {
+		return packF16(-459.52)
 	} else if d > 670433.28 {
 		return packF16(670433.28)
 	} else {
@@ -700,7 +703,8 @@ func (d *DPT_9027) Unpack(data []byte) error {
 		return err
 	}
 
-	if value < -459.6 {
+	// Some devices send the next lower value for -459.6, which cannot be represented.
+	if value == -459.84 {
 		value = -459.6
 	}
 	// Check the value for valid range

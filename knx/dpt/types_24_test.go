@@ -108,3 +108,14 @@ func TestDPT_24001UnpackRejectsTruncatedData(t *testing.T) {
 		}
 	}
 }
+
+func TestDPT_24001UnpackRequiresTerminator(t *testing.T) {
+	value := DPT_24001("unchanged")
+	if err := value.Unpack([]byte{0, 'a', 'b'}); err != ErrInvalidData {
+		t.Errorf("Got error %v, want %v", err, ErrInvalidData)
+	}
+
+	if value != "unchanged" {
+		t.Errorf("Value has been changed to %q", value)
+	}
+}

@@ -190,6 +190,15 @@ func unpackV16[T ~int16](data []byte, i *T) error {
 	return nil
 }
 
+// roundV16 returns the closest value in the range of V16. NaN results in 0.
+func roundV16(f float64) int16 {
+	if math.IsNaN(f) {
+		return 0
+	}
+
+	return int16(min(max(math.Round(f), math.MinInt16), math.MaxInt16))
+}
+
 func packU32[T ~uint32](i T) []byte {
 	buffer := make([]byte, 5)
 
@@ -276,8 +285,8 @@ func unpackF16[T ~float64](data []byte, f *T) error {
 		return ErrInvalidLength
 	}
 
-	// This value denotes invalid data, only applies to DPT 9.00x!
-	if data[1]&0x7F == 0x7F && data[2]&0xFF == 0xFF {
+	// Only this value denotes invalid data. 0xFFFF is a regular value (-327.68).
+	if data[1] == 0x7F && data[2] == 0xFF {
 		return ErrInvalidData
 	}
 
