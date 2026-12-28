@@ -4,8 +4,10 @@
 package knx
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"net"
 	"sync"
 	"time"
 
@@ -14,16 +16,25 @@ import (
 	"github.com/mobilarte/knx-exp/knx/util"
 )
 
-// TunnelConfig allows you to configure the tunnel client's behavior.
+// TunnelConfig allows you to configure the tunnel client's behavior. The defaults follow the KNX
+// specifications 03_08_02 Core and 03_08_04 Tunnelling. Zero values select the default.
 type TunnelConfig struct {
-	// ResendInterval is the interval with which requests will be resend if no response is received.
+	// ResendInterval is the time to wait for the confirmation of a message. Afterwards, it is sent
+	// once more. If there is still no confirmation, the tunnel reconnects. It is also the pause before
+	// repeating other requests that the gateway has rejected.
 	ResendInterval time.Duration
 
-	// HeartbeatInterval specifies the time interval which triggers a heartbeat check.
+	// HeartbeatInterval specifies the time interval which triggers a heartbeat check. Gateways end
+	// connections after 120 seconds without a check.
 	HeartbeatInterval time.Duration
 
-	// ResponseTimeout specifies how long to wait for a response.
+	// ResponseTimeout specifies how long to wait for the response to a connection request or to a
+	// heartbeat check. The tunnel reconnects after four failed checks in a row.
 	ResponseTimeout time.Duration
+
+	// ReconnectTimeout limits the time for reconnecting to the gateway after the connection has been
+	// lost. If it is reached, the tunnel terminates. A negative value means that there is no limit.
+	ReconnectTimeout time.Duration
 
 	// SendLocalAddress specifies if local address should be sent on connection request.
 	SendLocalAddress bool
@@ -34,75 +45,205 @@ type TunnelConfig struct {
 
 // DefaultTunnelConfig is a good default configuration for a Tunnel client.
 var DefaultTunnelConfig = TunnelConfig{
-	ResendInterval:    500 * time.Millisecond,
-	HeartbeatInterval: 10 * time.Second,
+	ResendInterval:    1 * time.Second,
+	HeartbeatInterval: 60 * time.Second,
 	ResponseTimeout:   10 * time.Second,
-	SendLocalAddress:  false,
-	UseTCP:            false,
+	// Gateways need up to this time to release the channel of a connection that has been lost.
+	ReconnectTimeout: 120 * time.Second,
+	SendLocalAddress: false,
+	UseTCP:           false,
+}
+
+const (
+	// Number of times a message is sent without being confirmed before the connection is terminated.
+	maxRequestAttempts = 2
+
+	// Number of heartbeat checks that have to fail in a row before the connection is terminated.
+	maxHeartbeatAttempts = 4
+)
+
+// Maximum number of tunnel responses that can wait for a sender.
+const ackBufferSize = 16
+
+// tunnelLink is a single connection to the gateway. Every reconnect creates a new one, so that late
+// packets of an old connection cannot be mistaken for those of the current one.
+type tunnelLink struct {
+	sock    knxnet.Socket
+	channel uint8
+	control knxnet.HostInfo
+
+	// Data endpoint of the gateway. If it is nil, the control endpoint is used.
+	data *net.UDPAddr
+
+	// Sequence number of the next outgoing request, protected by Tunnel.seqMu.
+	seqNumber uint8
+
+	// Responses for the sender and for the heartbeat worker.
+	ack   chan *knxnet.TunnelRes
+	state chan knxnet.ErrCode
+
+	// Tells the server routine that a sender can no longer use the connection.
+	failed chan struct{}
+
+	// Closed when the connection is no longer in use.
+	down chan struct{}
+}
+
+func newTunnelLink(sock knxnet.Socket, channel uint8, control knxnet.HostInfo) *tunnelLink {
+	return &tunnelLink{
+		sock:    sock,
+		channel: channel,
+		control: control,
+		ack:     make(chan *knxnet.TunnelRes, ackBufferSize),
+		state:   make(chan knxnet.ErrCode, 1),
+		failed:  make(chan struct{}, 1),
+		down:    make(chan struct{}),
+	}
+}
+
+// endpointSocket is a socket that can send to several endpoints of the gateway.
+type endpointSocket interface {
+	SendTo(payload knxnet.ServicePackable, addr *net.UDPAddr) error
+	RemoteAddr() net.Addr
+}
+
+// setDataEndpoint selects the endpoint for tunnel requests and responses.
+func (link *tunnelLink) setDataEndpoint(info knxnet.HostInfo) {
+	sock, ok := link.sock.(endpointSocket)
+	if !ok {
+		return
+	}
+
+	remote, ok := sock.RemoteAddr().(*net.UDPAddr)
+	if !ok || info.Protocol != knxnet.UDP4 || info.Port == 0 || int(info.Port) == remote.Port {
+		return
+	}
+
+	// If the addresses differ, there is probably a NAT router in between. The port is then only valid
+	// in the network of the gateway.
+	ip := net.IP(info.Address[:])
+	if !ip.Equal(remote.IP) {
+		util.Log(link, "Ignoring data endpoint %v:%d of gateway %v", ip, info.Port, remote)
+		return
+	}
+
+	link.data = &net.UDPAddr{IP: remote.IP, Port: int(info.Port)}
+}
+
+// sendData sends the payload to the data endpoint of the gateway.
+func (link *tunnelLink) sendData(payload knxnet.ServicePackable) error {
+	if link.data != nil {
+		return link.sock.(endpointSocket).SendTo(payload, link.data)
+	}
+
+	return link.sock.Send(payload)
+}
+
+// sendError replaces errors that are caused by the end of the connection.
+func (link *tunnelLink) sendError(err error) error {
+	select {
+	case <-link.down:
+		return ErrConnectionLost
+	default:
+		return err
+	}
+}
+
+// confirm checks if the response belongs to the pending request. If so, it returns true and the
+// result of the request.
+func (link *tunnelLink) confirm(res *knxnet.TunnelRes) (bool, error) {
+	// Ignore mismatching sequence numbers.
+	if res.SeqNumber != link.seqNumber {
+		return false, nil
+	}
+
+	// Check if the response confirms the tunnel request.
+	if res.Status != 0 {
+		return true, fmt.Errorf("tunnel request has been rejected: %w", res.Status)
+	}
+
+	// Gateway has received the request, therefore we can increase on our side.
+	link.seqNumber++
+
+	return true, nil
+}
+
+// waitAck waits for the response to the pending request.
+func (link *tunnelLink) waitAck(duration time.Duration) error {
+	timeout := time.After(duration)
+
+	for {
+		select {
+		case <-timeout:
+			return ErrResponseTimeout
+
+		case res := <-link.ack:
+			if done, err := link.confirm(res); done {
+				return err
+			}
+
+		// The connection has ended. The response may have arrived just before.
+		case <-link.down:
+			for len(link.ack) > 0 {
+				if done, err := link.confirm(<-link.ack); done {
+					return err
+				}
+			}
+
+			return ErrConnectionLost
+		}
+	}
 }
 
 // A Tunnel provides methods to communicate with a KNXnet/IP gateway.
 type Tunnel struct {
-	// Communication methods
-	sock   knxnet.Socket
-	config TunnelConfig
-
-	// Connection information
-	connMu  sync.Mutex
+	address string
 	layer   knxnet.TunnelLayer
-	channel uint8
-	control knxnet.HostInfo
+	config  TunnelConfig
 
-	// For outgoing requests
-	seqMu     sync.Mutex
-	seqNumber uint8
-	ack       chan *knxnet.TunnelRes
+	// Current connection. It is nil while reconnecting; up is closed when there is a new one.
+	linkMu sync.Mutex
+	link   *tunnelLink
+	up     chan struct{}
+
+	// Only one request may be sent at a time.
+	seqMu sync.Mutex
 
 	// Incoming requests
 	inbound chan cemi.Message
 
 	// Goroutine controller
-	done chan struct{}
-	once sync.Once
-	wait sync.WaitGroup
+	cancel context.CancelFunc
+	ended  chan struct{}
 }
 
 // NewTunnel establishes a connection to a gateway. You can pass a zero initialized ClientConfig;
 // the function will take care of filling in the default values.
-func NewTunnel(gatewayAddr string, layer knxnet.TunnelLayer, config TunnelConfig) (tunnel *Tunnel, err error) {
-	var sock knxnet.Socket
-
-	// Create socket which will be used for communication.
-	if config.UseTCP {
-		sock, err = knxnet.DialTunnelTCP(gatewayAddr)
-	} else {
-		sock, err = knxnet.DialTunnelUDP(gatewayAddr)
-	}
-
-	if err != nil {
-		return nil, err
-	}
-
-	// Initialize the Client structure.
+//
+// If the connection is lost, the tunnel tries to reconnect for the duration of
+// TunnelConfig.ReconnectTimeout. If this fails, the tunnel terminates and closes its inbound channel.
+// The caller then has to create a new tunnel.
+func NewTunnel(gatewayAddr string, layer knxnet.TunnelLayer, config TunnelConfig) (*Tunnel, error) {
 	client := &Tunnel{
-		sock:    sock,
-		config:  checkTunnelConfig(config),
+		address: gatewayAddr,
 		layer:   layer,
-		ack:     make(chan *knxnet.TunnelRes),
+		config:  checkTunnelConfig(config),
 		inbound: make(chan cemi.Message, inboundBufferSize),
-		done:    make(chan struct{}),
+		ended:   make(chan struct{}),
 	}
 
 	// Connect to the gateway.
-	err = client.requestConn()
+	link, err := client.connect(context.Background())
 	if err != nil {
-		_ = sock.Close()
 		return nil, err
 	}
 
-	client.wait.Add(1)
+	client.link = link
 
-	go client.serve()
+	ctx, cancel := context.WithCancel(context.Background())
+	client.cancel = cancel
+
+	go client.serve(ctx, link)
 
 	return client, nil
 }
@@ -110,23 +251,22 @@ func NewTunnel(gatewayAddr string, layer knxnet.TunnelLayer, config TunnelConfig
 // Close will terminate the connection and wait for the server routine to exit. Although a
 // disconnect request is sent, it does not wait for a disconnect response.
 func (conn *Tunnel) Close() {
-	conn.once.Do(func() {
-		_ = conn.requestDisc()
-
-		close(conn.done)
-		conn.wait.Wait()
-
-		_ = conn.sock.Close()
-	})
+	conn.cancel()
+	<-conn.ended
 }
 
-// Inbound retrieves the channel which transmits incoming data. The channel is closed when the
-// underlying Socket closes its inbound channel or when the connection is terminated.
+// Inbound retrieves the channel which transmits incoming data. The channel is closed when
+// the tunnel is closed, or when the connection is lost and reconnecting fails.
 func (conn *Tunnel) Inbound() <-chan cemi.Message {
 	return conn.inbound
 }
 
-// Send relays a tunnel request to the gateway with the given contents.
+// Send relays a tunnel request to the gateway with the given contents. While the tunnel is
+// reconnecting, it waits for the new connection, but not longer than TunnelConfig.ResponseTimeout.
+//
+// If the gateway does not confirm the message, Send repeats it once. If it then returns an error, such
+// as ErrConnectionLost or ErrResponseTimeout, the message may have arrived nevertheless. The tunnel
+// does not repeat it after reconnecting.
 func (conn *Tunnel) Send(data cemi.Message) error {
 	return conn.requestTunnel(data)
 }
@@ -172,14 +312,21 @@ func checkTunnelConfig(config TunnelConfig) TunnelConfig {
 		config.ResponseTimeout = DefaultTunnelConfig.ResponseTimeout
 	}
 
+	if config.ReconnectTimeout == 0 {
+		config.ReconnectTimeout = DefaultTunnelConfig.ReconnectTimeout
+	}
+
 	return config
 }
 
 // ErrResponseTimeout is returned if the gateway did not respond in time.
 var ErrResponseTimeout = errors.New("response timeout reached")
 
-func (conn *Tunnel) hostInfo() (knxnet.HostInfo, error) {
-	addr := conn.sock.LocalAddr()
+// ErrConnectionLost is returned if the connection ended before the gateway confirmed the request.
+var ErrConnectionLost = errors.New("connection to the gateway has been lost")
+
+func (conn *Tunnel) hostInfo(sock knxnet.Socket) (knxnet.HostInfo, error) {
+	addr := sock.LocalAddr()
 	if conn.config.SendLocalAddress && !conn.config.UseTCP {
 		return knxnet.HostInfoFromAddress(addr)
 	} else {
@@ -194,56 +341,220 @@ func (conn *Tunnel) hostInfo() (knxnet.HostInfo, error) {
 	}
 }
 
-// requestConn repeatedly sends a connection request through the socket until the configured
-// response timeout is reached or a response is received. A response that renders the gateway as busy
-// will not stop requestConn.
-func (conn *Tunnel) requestConn() (err error) {
-	hostInfo, err := conn.hostInfo()
-	if err != nil {
-		return err
+// setLink publishes a new connection to the senders.
+func (conn *Tunnel) setLink(link *tunnelLink) {
+	conn.linkMu.Lock()
+	defer conn.linkMu.Unlock()
+
+	conn.link = link
+	close(conn.up)
+}
+
+// dropLink makes senders wait for the next connection.
+func (conn *Tunnel) dropLink(link *tunnelLink) {
+	conn.linkMu.Lock()
+	defer conn.linkMu.Unlock()
+
+	if conn.link == link {
+		conn.link = nil
+		conn.up = make(chan struct{})
+	}
+}
+
+// failLink requests a new connection, because the sequence number or the stream is in doubt. No other
+// message may be sent through the current one.
+func (conn *Tunnel) failLink(link *tunnelLink) {
+	conn.dropLink(link)
+
+	select {
+	case link.failed <- struct{}{}:
+	default:
+	}
+}
+
+// waitLink returns the current connection. While reconnecting, it waits for the new one.
+func (conn *Tunnel) waitLink() (*tunnelLink, error) {
+	timeout := time.After(conn.config.ResponseTimeout)
+
+	for {
+		conn.linkMu.Lock()
+		link, up := conn.link, conn.up
+		conn.linkMu.Unlock()
+
+		if link != nil {
+			return link, nil
+		}
+
+		select {
+		case <-up:
+		case <-conn.ended:
+			return nil, errTunnelClosed
+		case <-timeout:
+			return nil, ErrResponseTimeout
+		}
+	}
+}
+
+// dial opens a socket. It returns early if the context is done, as resolving the address or
+// connecting through TCP can take long.
+func (conn *Tunnel) dial(ctx context.Context) (knxnet.Socket, error) {
+	type result struct {
+		sock *knxnet.TunnelSocket
+		err  error
 	}
 
-	conn.connMu.Lock()
-	conn.control = hostInfo
-	conn.connMu.Unlock()
+	results := make(chan result, 1)
+
+	go func() {
+		var res result
+
+		if conn.config.UseTCP {
+			res.sock, res.err = knxnet.DialTunnelTCP(conn.address)
+		} else {
+			res.sock, res.err = knxnet.DialTunnelUDP(conn.address)
+		}
+
+		results <- res
+	}()
+
+	select {
+	case res := <-results:
+		if res.err != nil {
+			return nil, res.err
+		}
+
+		return res.sock, nil
+
+	case <-ctx.Done():
+		// Nobody will use the socket any more.
+		go func() {
+			if res := <-results; res.err == nil {
+				_ = res.sock.Close()
+			}
+		}()
+
+		return nil, contextError(ctx)
+	}
+}
+
+// connect opens a socket and establishes a connection within the response timeout.
+func (conn *Tunnel) connect(ctx context.Context) (*tunnelLink, error) {
+	ctx, cancel := context.WithTimeout(ctx, conn.config.ResponseTimeout)
+	defer cancel()
+
+	sock, err := conn.dial(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	link, err := conn.requestConn(ctx, sock)
+	if err != nil {
+		_ = sock.Close()
+		return nil, err
+	}
+
+	return link, nil
+}
+
+// reconnect tries to establish a new connection until the reconnect timeout is reached or the
+// gateway denies the connection.
+func (conn *Tunnel) reconnect(ctx context.Context) (*tunnelLink, error) {
+	if conn.config.ReconnectTimeout > 0 {
+		var cancel context.CancelFunc
+
+		ctx, cancel = context.WithTimeout(ctx, conn.config.ReconnectTimeout)
+		defer cancel()
+	}
+
+	for {
+		link, err := conn.connect(ctx)
+		if err == nil {
+			return link, nil
+		}
+
+		if _, denied := errors.AsType[knxnet.ErrCode](err); denied {
+			return nil, err
+		}
+
+		if !sleep(ctx, conn.config.ResendInterval) {
+			return nil, err
+		}
+
+		util.Log(conn, "Error while reconnecting, trying again: %v", err)
+	}
+}
+
+// sleep returns false if the context is done before the duration has elapsed.
+func sleep(ctx context.Context, duration time.Duration) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(duration):
+		return true
+	}
+}
+
+// drain discards all queued values. The caller must be the only reader of the channel.
+func drain[T any](queue <-chan T) {
+	for len(queue) > 0 {
+		<-queue
+	}
+}
+
+// contextError translates the reason why the context is done.
+func contextError(ctx context.Context) error {
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return ErrResponseTimeout
+	}
+
+	return errTunnelClosed
+}
+
+// requestConn sends a connection request through the socket and waits until the context is done, the
+// configured response timeout is reached or a response is received. The request is only repeated if
+// the gateway is busy. Otherwise, a slow gateway could reserve several channels.
+func (conn *Tunnel) requestConn(ctx context.Context, sock knxnet.Socket) (*tunnelLink, error) {
+	ctx, cancel := context.WithTimeout(ctx, conn.config.ResponseTimeout)
+	defer cancel()
+
+	control, err := conn.hostInfo(sock)
+	if err != nil {
+		return nil, err
+	}
 
 	req := &knxnet.ConnReq{
 		Layer:   conn.layer,
-		Control: conn.control,
-		Tunnel:  conn.control,
+		Control: control,
+		Tunnel:  control,
 	}
 
 	// Send the initial request.
-	err = conn.sock.Send(req)
+	err = sock.Send(req)
 	if err != nil {
-		return
+		return nil, err
 	}
 
-	// Create a resend timer.
-	ticker := time.NewTicker(conn.config.ResendInterval)
-	defer ticker.Stop()
-
-	// Setup timeout.
-	timeout := time.After(conn.config.ResponseTimeout)
+	// Triggers the next request if the gateway is busy.
+	var retry <-chan time.Time
 
 	// Cycle until a request gets a response.
 	for {
 		select {
-		// Timeout reached.
-		case <-timeout:
-			return ErrResponseTimeout
+		// Timeout reached or termination requested.
+		case <-ctx.Done():
+			return nil, contextError(ctx)
 
-		// Resend timer triggered.
-		case <-ticker.C:
-			err = conn.sock.Send(req)
+		// The gateway may have a free channel now.
+		case <-retry:
+			err = sock.Send(req)
 			if err != nil {
-				return
+				return nil, err
 			}
 
 		// A message has been received or the channel has been closed.
-		case msg, open := <-conn.sock.Inbound():
+		case msg, open := <-sock.Inbound():
 			if !open {
-				return errors.New("socket's inbound channel has been closed")
+				return nil, errInboundClosed
 			}
 
 			// We're only interested in connection responses.
@@ -251,90 +562,65 @@ func (conn *Tunnel) requestConn() (err error) {
 				switch res.Status {
 				// Connection has been established.
 				case knxnet.NoError:
-					conn.connMu.Lock()
-					conn.channel = res.Channel
-					conn.connMu.Unlock()
+					link := newTunnelLink(sock, res.Channel, control)
+					link.setDataEndpoint(res.Control)
 
-					conn.seqMu.Lock()
-					conn.seqNumber = 0
-					conn.seqMu.Unlock()
-
-					return nil
+					return link, nil
 
 				// The gateway is busy, but we don't stop yet.
 				case knxnet.ErrNoMoreConnections, knxnet.ErrNoMoreUniqueConnections:
-					continue
+					retry = time.After(conn.config.ResendInterval)
 
 				// Connection request has been denied.
 				default:
-					return res.Status
+					return nil, res.Status
 				}
 			}
 		}
 	}
 }
 
-// requestConnState periodically sends a connection state request to the gateway until it has
-// received a response or the response timeout is reached.
-func (conn *Tunnel) requestConnState(
-	heartbeat <-chan knxnet.ErrCode,
-) (knxnet.ErrCode, error) {
-	conn.connMu.Lock()
-	channel := conn.channel
-	control := conn.control
-	conn.connMu.Unlock()
+// requestConnState sends a connection state request to the gateway and waits until it has received a
+// response, the response timeout is reached or the context is done.
+func (conn *Tunnel) requestConnState(ctx context.Context, link *tunnelLink) (knxnet.ErrCode, error) {
+	ctx, cancel := context.WithTimeout(ctx, conn.config.ResponseTimeout)
+	defer cancel()
 
-	req := &knxnet.ConnStateReq{Channel: channel, Status: 0, Control: control}
+	// Discard a late response to an earlier request.
+	drain(link.state)
 
-	// Send first connection state request.
-	err := conn.sock.Send(req)
+	req := &knxnet.ConnStateReq{Channel: link.channel, Status: 0, Control: link.control}
+
+	err := link.sock.Send(req)
 	if err != nil {
 		return knxnet.ErrConnectionID, err
 	}
 
-	// Start the resend timer.
-	ticker := time.NewTicker(conn.config.ResendInterval)
-	defer ticker.Stop()
+	select {
+	// Timeout reached or connection has ended.
+	case <-ctx.Done():
+		return knxnet.ErrConnectionID, contextError(ctx)
 
-	// Setup timeout timer.
-	timeout := time.After(conn.config.ResponseTimeout)
-
-	for {
-		select {
-		// Reached timeout
-		case <-timeout:
-			return knxnet.ErrConnectionID, ErrResponseTimeout
-
-		// Resend timer fired.
-		case <-ticker.C:
-			err := conn.sock.Send(req)
-			if err != nil {
-				return knxnet.ErrConnectionID, err
-			}
-
-		// Received a connection state response.
-		case res, open := <-heartbeat:
-			if !open {
-				return knxnet.ErrConnectionID, errors.New("connection server has terminated")
-			}
-
-			return res, nil
-		}
+	// Received a connection state response.
+	case res := <-link.state:
+		return res, nil
 	}
 }
 
 // requestDisc sends a disconnect request to the gateway.
-func (conn *Tunnel) requestDisc() error {
-	conn.connMu.Lock()
-	channel := conn.channel
-	control := conn.control
-	conn.connMu.Unlock()
+func (conn *Tunnel) requestDisc(link *tunnelLink) {
+	// If the peer of a TCP connection has vanished, sending can block. Closing the socket ends this.
+	timer := time.AfterFunc(conn.config.ResendInterval, func() { _ = link.sock.Close() })
+	defer timer.Stop()
 
-	return conn.sock.Send(&knxnet.DiscReq{
-		Channel: channel,
+	err := link.sock.Send(&knxnet.DiscReq{
+		Channel: link.channel,
 		Status:  0,
-		Control: control,
+		Control: link.control,
 	})
+	if err != nil {
+		util.Log(conn, "Error while sending disconnect request: %v", err)
+	}
 }
 
 // requestTunnel sends a tunnel request to the gateway and waits for an appropriate acknowledgement.
@@ -343,126 +629,114 @@ func (conn *Tunnel) requestTunnel(data cemi.Message) error {
 	conn.seqMu.Lock()
 	defer conn.seqMu.Unlock()
 
-	conn.connMu.Lock()
-	channel := conn.channel
-	conn.connMu.Unlock()
-
-	var seqNumber uint8
-
-	if !conn.config.UseTCP {
-		// The sequence number is only important in non-TCP mode.
-		seqNumber = conn.seqNumber
-	}
-
-	req := &knxnet.TunnelReq{
-		Channel:   channel,
-		SeqNumber: seqNumber,
-		Payload:   data,
-	}
-
-	// Send initial request.
-	err := conn.sock.Send(req)
+	link, err := conn.waitLink()
 	if err != nil {
 		return err
 	}
 
+	req := &knxnet.TunnelReq{
+		Channel: link.channel,
+		Payload: data,
+	}
+
 	if conn.config.UseTCP {
-		// In TCP mode there are no acknowledegments at the KNXnet/IP level. Hence we skip the tail of
-		// this function given we don't require dealing with resending and other failure scenarios.
+		// In TCP mode there are no acknowledegments at the KNXnet/IP level and the sequence number is
+		// not used. We don't require dealing with resending and other failure scenarios.
+		err = link.sock.Send(req)
+		if err != nil {
+			// Part of the request may have been sent, so the stream is unusable.
+			conn.failLink(link)
+			return link.sendError(err)
+		}
+
 		return nil
 	}
 
-	// Start the resend timer.
-	ticker := time.NewTicker(conn.config.ResendInterval)
-	defer ticker.Stop()
+	req.SeqNumber = link.seqNumber
 
-	// Setup timeout.
-	timeout := time.After(conn.config.ResponseTimeout)
+	// Discard late responses to earlier requests.
+	drain(link.ack)
 
-	for {
-		select {
-		// Timeout reached.
-		case <-timeout:
-			return ErrResponseTimeout
-
-		// Resend timer fired.
-		case <-ticker.C:
-			err := conn.sock.Send(req)
-			if err != nil {
-				return err
+	for attempt := range maxRequestAttempts {
+		err = link.sendData(req)
+		if err != nil {
+			// If this is not the first attempt, the gateway may have received the request.
+			if attempt > 0 {
+				conn.failLink(link)
 			}
 
-		// Received a tunnel response.
-		case res, open := <-conn.ack:
-			if !open {
-				return errors.New("connection server has terminated")
-			}
+			return link.sendError(err)
+		}
 
-			// Ignore mismatching sequence numbers.
-			if res.SeqNumber != conn.seqNumber {
-				continue
-			}
-
-			// Gateway has received the request, therefore we can increase on our side.
-			conn.seqNumber++
-
-			// Check if the response confirms the tunnel request.
-			if res.Status == 0 {
-				return nil
-			}
-
-			return fmt.Errorf("tunnelConn request has been rejected with status %#x", res.Status)
+		err = link.waitAck(conn.config.ResendInterval)
+		if err == nil || err == ErrConnectionLost {
+			return err
 		}
 	}
+
+	// We don't know if the gateway has received the request. If it did, it would discard the next
+	// request with the same sequence number, so we need a new connection.
+	conn.failLink(link)
+
+	return err
 }
 
-// performHeartbeat uses requestConnState to determine if the gateway is still alive.
-func (conn *Tunnel) performHeartbeat(
-	heartbeat <-chan knxnet.ErrCode,
-	timeout chan<- struct{},
-) {
-	// Request the connction state.
-	state, err := conn.requestConnState(heartbeat)
-	if err != nil || state != knxnet.NoError {
+// checkConnState returns false if the gateway does not confirm the connection repeatedly, or if the
+// context is done.
+func (conn *Tunnel) checkConnState(ctx context.Context, link *tunnelLink) bool {
+	for attempt := range maxHeartbeatAttempts {
+		// If the gateway has responded with an error, asking again at once would be pointless.
+		if attempt > 0 && !sleep(ctx, conn.config.ResendInterval) {
+			return false
+		}
+
+		state, err := conn.requestConnState(ctx, link)
+		if err == nil && state == knxnet.NoError {
+			return true
+		}
+
+		if ctx.Err() != nil {
+			return false
+		}
+
 		if err != nil {
 			util.Log(conn, "Error while requesting connection state: %v", err)
 		} else {
 			util.Log(conn, "Bad connection state: %v", state)
 		}
+	}
 
-		// Write to timeout as an indication that the heartbeat has failed.
-		select {
-		case <-conn.done:
-		case timeout <- struct{}{}:
+	return false
+}
+
+// serveHeartbeat periodically checks if the gateway is still alive. It ends when the context is done
+// or the check has failed. The latter is reported through the failed channel.
+func (conn *Tunnel) serveHeartbeat(ctx context.Context, link *tunnelLink, failed chan<- struct{}) {
+	for sleep(ctx, conn.config.HeartbeatInterval) {
+		if !conn.checkConnState(ctx, link) {
+			close(failed)
+			return
 		}
 	}
 }
 
 // handleDiscReq validates the request.
-func (conn *Tunnel) handleDiscReq(req *knxnet.DiscReq) error {
-	conn.connMu.Lock()
-	channel := conn.channel
-	conn.connMu.Unlock()
-
+func (conn *Tunnel) handleDiscReq(link *tunnelLink, req *knxnet.DiscReq) error {
 	// Validate the request channel.
-	if req.Channel != channel {
+	if req.Channel != link.channel {
 		return errors.New("invalid communication channel in disconnect request")
 	}
 
 	// We don't need to check if this errors or not. It doesn't matter.
-	_ = conn.sock.Send(&knxnet.DiscRes{Channel: req.Channel, Status: 0})
+	_ = link.sock.Send(&knxnet.DiscRes{Channel: req.Channel, Status: 0})
 
 	return nil
 }
 
 // handleDiscRes validates the response.
-func (conn *Tunnel) handleDiscRes(res *knxnet.DiscRes) error {
-	conn.connMu.Lock()
-	channel := conn.channel
-	conn.connMu.Unlock()
-
+func (conn *Tunnel) handleDiscRes(link *tunnelLink, res *knxnet.DiscRes) error {
 	// Validate the response channel.
-	if res.Channel != channel {
+	if res.Channel != link.channel {
 		return errors.New("invalid communication channel in disconnect response")
 	}
 
@@ -482,13 +756,13 @@ func (conn *Tunnel) pushInbound(msg cemi.Message) {
 // request for the gateway.
 // 03_08_04 Tunnelling v01.05.03 AS.pdf
 // 2.6 Frame confirmation
-func (conn *Tunnel) handleTunnelReq(req *knxnet.TunnelReq, seqNumber *uint8) error {
-	conn.connMu.Lock()
-	channel := conn.channel
-	conn.connMu.Unlock()
-
+func (conn *Tunnel) handleTunnelReq(
+	link *tunnelLink,
+	req *knxnet.TunnelReq,
+	seqNumber *uint8,
+) error {
 	// Validate the request channel.
-	if req.Channel != channel {
+	if req.Channel != link.channel {
 		return errors.New("invalid communication channel in tunnel request")
 	}
 
@@ -515,8 +789,8 @@ func (conn *Tunnel) handleTunnelReq(req *knxnet.TunnelReq, seqNumber *uint8) err
 	}
 
 	// Send the acknowledgement.
-	return conn.sock.Send(&knxnet.TunnelRes{
-		Channel:   conn.channel,
+	return link.sendData(&knxnet.TunnelRes{
+		Channel:   link.channel,
 		SeqNumber: req.SeqNumber,
 		Status:    0,
 	})
@@ -524,67 +798,33 @@ func (conn *Tunnel) handleTunnelReq(req *knxnet.TunnelReq, seqNumber *uint8) err
 
 // handleTunnelRes validates the response and relays it to a sender that is awaiting an
 // acknowledgement.
-func (conn *Tunnel) handleTunnelRes(res *knxnet.TunnelRes) error {
-	conn.connMu.Lock()
-	channel := conn.channel
-	conn.connMu.Unlock()
-
+func (conn *Tunnel) handleTunnelRes(link *tunnelLink, res *knxnet.TunnelRes) error {
 	// Validate the request channel.
-	if res.Channel != channel {
-		return errors.New("invalid communication channel in connection state response")
+	if res.Channel != link.channel {
+		return errors.New("invalid communication channel in tunnel response")
 	}
 
-	// Send to client.
-	go func() {
-		// Ack channel might be closed, but we don't care. Just catch the panic that occurs when
-		// writing to a closed channel here, and be done with it.
-		defer func() {
-			if r := recover(); r != nil {
-				util.Log(conn, "Unable to deliver tunnel acknowledgement: %v", r)
-			}
-		}()
-
-		select {
-		case <-conn.done:
-		case <-time.After(conn.config.ResendInterval):
-		case conn.ack <- res:
-		}
-	}()
+	// If nobody reads the responses, there is no pending request.
+	select {
+	case link.ack <- res:
+	default:
+	}
 
 	return nil
 }
 
-// handleConnStateRes validates the response and sends it to the heartbeat routine, if there is a
-// waiting one.
-func (conn *Tunnel) handleConnStateRes(
-	res *knxnet.ConnStateRes,
-	heartbeat chan<- knxnet.ErrCode,
-) error {
-	conn.connMu.Lock()
-	channel := conn.channel
-	conn.connMu.Unlock()
-
+// handleConnStateRes validates the response and passes it to the heartbeat worker.
+func (conn *Tunnel) handleConnStateRes(link *tunnelLink, res *knxnet.ConnStateRes) error {
 	// Validate the request channel.
-	if res.Channel != channel {
+	if res.Channel != link.channel {
 		return errors.New("invalid communication channel in connection state response")
 	}
 
-	// Send connection state to the heartbeat goroutine.
-	go func() {
-		// Heartbeat channel might be closed, but we don't care. Just catch the panic that occurs
-		// when writing to a closed channel here, and be done with it.
-		defer func() {
-			if r := recover(); r != nil {
-				util.Log(conn, "Unable to deliver heartbeat response: %v", r)
-			}
-		}()
-
-		select {
-		case <-conn.done:
-		case <-time.After(conn.config.ResendInterval):
-		case heartbeat <- res.Status:
-		}
-	}()
+	// If there is already a response, the worker has not asked for another one.
+	select {
+	case link.state <- res.Status:
+	default:
+	}
 
 	return nil
 }
@@ -593,36 +833,37 @@ var (
 	errHeartbeatFailed = errors.New("heartbeat did not succeed")
 	errInboundClosed   = errors.New("socket's inbound channel is closed")
 	errDisconnected    = errors.New("gateway terminated the connection")
+	errRequestFailed   = errors.New("request has not been confirmed")
+	errTunnelClosed    = errors.New("tunnel is closed")
 )
 
-// process incoming packets.
-func (conn *Tunnel) process() error {
-	heartbeat := make(chan knxnet.ErrCode)
-	defer close(heartbeat)
+// process incoming packets until the connection fails or the context is done.
+func (conn *Tunnel) process(ctx context.Context, link *tunnelLink) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 
-	timeout := make(chan struct{})
+	heartbeatFailed := make(chan struct{})
+
+	go conn.serveHeartbeat(ctx, link, heartbeatFailed)
 
 	var seqNumber uint8
-
-	heartbeatInterval := time.NewTicker(conn.config.HeartbeatInterval)
-	defer heartbeatInterval.Stop()
 
 	for {
 		select {
 		// Termination has been requested.
-		case <-conn.done:
-			return nil
+		case <-ctx.Done():
+			return errTunnelClosed
 
-		// Heartbeat worker signals a result.
-		case <-timeout:
+		// Heartbeat worker signals a failure.
+		case <-heartbeatFailed:
 			return errHeartbeatFailed
 
-		// Heartbeat check is due.
-		case <-heartbeatInterval.C:
-			go conn.performHeartbeat(heartbeat, timeout)
+		// A sender signals a failure.
+		case <-link.failed:
+			return errRequestFailed
 
 		// A message has been received or the channel is closed.
-		case msg, open := <-conn.sock.Inbound():
+		case msg, open := <-link.sock.Inbound():
 			if !open {
 				return errInboundClosed
 			}
@@ -630,7 +871,7 @@ func (conn *Tunnel) process() error {
 			// Determine what to do with the message.
 			switch msg := msg.(type) {
 			case *knxnet.DiscReq:
-				err := conn.handleDiscReq(msg)
+				err := conn.handleDiscReq(link, msg)
 				if err == nil {
 					return errDisconnected
 				}
@@ -638,27 +879,27 @@ func (conn *Tunnel) process() error {
 				util.Log(conn, "Error while handling disconnect request %v: %v", msg, err)
 
 			case *knxnet.DiscRes:
-				err := conn.handleDiscRes(msg)
+				err := conn.handleDiscRes(link, msg)
 				if err == nil {
-					return nil
+					return errDisconnected
 				}
 
 				util.Log(conn, "Error while handling disconnect response %v: %v", msg, err)
 
 			case *knxnet.TunnelReq:
-				err := conn.handleTunnelReq(msg, &seqNumber)
+				err := conn.handleTunnelReq(link, msg, &seqNumber)
 				if err != nil {
 					util.Log(conn, "Error while handling tunnel request %v: %v", msg, err)
 				}
 
 			case *knxnet.TunnelRes:
-				err := conn.handleTunnelRes(msg)
+				err := conn.handleTunnelRes(link, msg)
 				if err != nil {
 					util.Log(conn, "Error while handling tunnel response %v: %v", msg, err)
 				}
 
 			case *knxnet.ConnStateRes:
-				err := conn.handleConnStateRes(msg, heartbeat)
+				err := conn.handleConnStateRes(link, msg)
 				if err != nil {
 					util.Log(
 						conn,
@@ -670,35 +911,50 @@ func (conn *Tunnel) process() error {
 	}
 }
 
-// serve serves the tunnel connection. It can sustain certain failures. This method will try to
-// reconnect in case of a heartbeat failure or disconnect.
-func (conn *Tunnel) serve() {
+// serve serves the tunnel connection. If the connection is lost, it tries to establish a new one.
+func (conn *Tunnel) serve(ctx context.Context, link *tunnelLink) {
 	util.Log(conn, "Started worker")
 	defer util.Log(conn, "Worker exited")
 
-	defer close(conn.ack)
+	// Release the context if reconnecting fails.
+	defer conn.cancel()
+	defer close(conn.ended)
 	defer close(conn.inbound)
-	defer conn.wait.Done()
 
 	for {
-		err := conn.process()
+		started := time.Now()
+
+		err := conn.process(ctx, link)
+
+		// From now on, new requests wait for the next connection and pending ones are aborted.
+		conn.dropLink(link)
+		close(link.down)
+
+		// Tell the gateway to release the channel, unless it already did.
+		if err != errDisconnected && err != errInboundClosed {
+			conn.requestDisc(link)
+		}
+
+		_ = link.sock.Close()
+
+		if ctx.Err() != nil {
+			return
+		}
+
+		util.Log(conn, "Connection lost, attempting reconnect: %v", err)
+
+		// Do not flood a gateway which accepts connections but ends them at once.
+		if !sleep(ctx, conn.config.ResendInterval-time.Since(started)) {
+			return
+		}
+
+		link, err = conn.reconnect(ctx)
 		if err != nil {
-			util.Log(conn, "Server terminated with error: %v", err)
+			util.Log(conn, "Reconnect failed: %v", err)
+			return
 		}
 
-		// Check if we can try again.
-		if err == errDisconnected || err == errHeartbeatFailed {
-			util.Log(conn, "Attempting reconnect")
-
-			reconnErr := conn.requestConn()
-			if reconnErr == nil {
-				util.Log(conn, "Reconnect succeeded")
-				continue
-			}
-
-			util.Log(conn, "Reconnect failed: %v", reconnErr)
-		}
-
-		return
+		util.Log(conn, "Reconnect succeeded")
+		conn.setLink(link)
 	}
 }

@@ -45,13 +45,18 @@ func (c *closer) close() {
 
 // TunnelSocket is a UDP or TCP socket for KNXnet/IP packet exchange.
 type TunnelSocket struct {
-	conn    net.Conn
+	conn net.Conn
+
+	// Address of the server, only set for UDP.
+	remote *net.UDPAddr
+
 	inbound <-chan Service
 	closer  *closer
 }
 
 // DialTunnelUDP creates a new Socket which can used to exchange KNXnet/IP packets with a single
-// endpoint through UDP.
+// server through UDP. Packets from all ports of the server are accepted, as its data endpoint can
+// differ from the given control endpoint.
 func DialTunnelUDP(address string) (*TunnelSocket, error) {
 	addr, err := net.ResolveUDPAddr("udp4", address)
 	if err != nil {
@@ -62,12 +67,18 @@ func DialTunnelUDP(address string) (*TunnelSocket, error) {
 		return nil, fmt.Errorf("cannot tunnel to multicast address")
 	}
 
-	conn, err := net.DialUDP("udp4", nil, addr)
+	// A connected socket only receives packets from a single port. It is used to find the local
+	// address for reaching the server.
+	probe, err := net.DialUDP("udp4", nil, addr)
 	if err != nil {
 		return nil, err
 	}
 
-	err = conn.SetDeadline(time.Time{})
+	local := &net.UDPAddr{IP: probe.LocalAddr().(*net.UDPAddr).IP}
+	addr = probe.RemoteAddr().(*net.UDPAddr)
+	_ = probe.Close()
+
+	conn, err := net.ListenUDP("udp4", local)
 	if err != nil {
 		return nil, err
 	}
@@ -75,9 +86,9 @@ func DialTunnelUDP(address string) (*TunnelSocket, error) {
 	inbound := make(chan Service)
 	closer := newCloser()
 
-	go serveUDPSocket(conn, addr, inbound, closer.done)
+	go serveUDPSocket(conn, addr.IP, inbound, closer.done)
 
-	return &TunnelSocket{conn, inbound, closer}, nil
+	return &TunnelSocket{conn, addr, inbound, closer}, nil
 }
 
 // DialTunnelTCP creates a new Socket which can used to exchange KNXnet/IP packets with a single
@@ -107,18 +118,42 @@ func DialTunnelTCP(address string) (*TunnelSocket, error) {
 
 	go serveTCPSocket(conn, addr, inbound, closer.done)
 
-	return &TunnelSocket{conn, inbound, closer}, nil
+	return &TunnelSocket{conn, nil, inbound, closer}, nil
 }
 
 // Send transmits a KNXnet/IP packet.
 func (sock *TunnelSocket) Send(payload ServicePackable) error {
+	return sock.SendTo(payload, nil)
+}
+
+// SendTo transmits a KNXnet/IP packet to another endpoint of the server. If the address is nil, or if
+// the socket uses TCP, this is the same as Send.
+func (sock *TunnelSocket) SendTo(payload ServicePackable, addr *net.UDPAddr) error {
 	buffer := make([]byte, Size(payload))
 	Pack(buffer, payload)
 
+	if addr == nil {
+		addr = sock.remote
+	}
+
 	// Transmission of the buffer contents.
-	_, err := sock.conn.Write(buffer)
+	var err error
+	if conn, ok := sock.conn.(*net.UDPConn); ok {
+		_, err = conn.WriteToUDP(buffer, addr)
+	} else {
+		_, err = sock.conn.Write(buffer)
+	}
 
 	return err
+}
+
+// RemoteAddr returns the address of the server.
+func (sock *TunnelSocket) RemoteAddr() net.Addr {
+	if sock.remote != nil {
+		return sock.remote
+	}
+
+	return sock.conn.RemoteAddr()
 }
 
 // Inbound provides a channel from which you can retrieve incoming packets.
@@ -133,7 +168,7 @@ func (sock *TunnelSocket) Close() error {
 	return sock.conn.Close()
 }
 
-// LocalAddr returns the local UDP address.
+// LocalAddr returns the local address.
 func (sock *TunnelSocket) LocalAddr() net.Addr {
 	return sock.conn.LocalAddr()
 }
@@ -270,8 +305,9 @@ func isTransientError(err error) bool {
 	}
 }
 
-// serveUDPSocket is the receiver worker for a UDP socket.
-func serveUDPSocket(conn *net.UDPConn, addr *net.UDPAddr, inbound chan<- Service, done <-chan struct{}) {
+// serveUDPSocket is the receiver worker for a UDP socket. If an IP address is given, packets from
+// other addresses are discarded.
+func serveUDPSocket(conn *net.UDPConn, ip net.IP, inbound chan<- Service, done <-chan struct{}) {
 	util.Log(conn, "Started worker")
 	defer util.Log(conn, "Worker exited")
 
@@ -299,8 +335,8 @@ func serveUDPSocket(conn *net.UDPConn, addr *net.UDPAddr, inbound chan<- Service
 		}
 
 		// Validate sender origin if necessary.
-		if addr != nil && (!addr.IP.Equal(sender.IP) || addr.Port != sender.Port) {
-			util.Log(conn, "Origin validation failed: %v != %v", addr, sender)
+		if ip != nil && !ip.Equal(sender.IP) {
+			util.Log(conn, "Origin validation failed: %v != %v", ip, sender)
 			continue
 		}
 

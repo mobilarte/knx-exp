@@ -28,8 +28,28 @@ packets could crash or block a program using v1.0.0.
   below. If the router is closed meanwhile, `Send` returns an error.
 - **`DescribeTunnel` returns `ErrResponseTimeout`** if the server does not answer in
   time. It returned `nil, nil` before.
-- **Connecting to a closed UDP port can take until the response timeout on Linux.** It
-  could fail at once before, see the "port unreachable" fix below.
+- **Connecting to a closed UDP port takes until the response timeout.** On Linux, it could
+  fail at once before.
+- **The timing of tunnels follows the KNX specifications** 03_08_02 and 03_08_04. This
+  changes `DefaultTunnelConfig` and the meaning of `TunnelConfig.ResendInterval`:
+  - A message that is not confirmed within `ResendInterval` (now 1 s, before 500 ms) is
+    repeated once. If this fails too, `Send` returns an error after 2 s and the tunnel
+    reconnects. Before, it was repeated for 10 s. If you set a short `ResendInterval`, check
+    that your gateway can answer within twice that time.
+  - `HeartbeatInterval` is 60 s instead of 10 s, and the tunnel reconnects after four failed
+    checks in a row instead of one. If a gateway fails without closing the connection, this
+    can take over 100 s to notice, unless a message is sent.
+  - Connection requests are no longer repeated, unless the gateway is busy.
+- **Tunnels reconnect in more cases and for longer.** They now also do so if a message is not
+  confirmed, or if the socket fails, such as a dropped TCP connection. They give up and close
+  `Inbound()` after the new `TunnelConfig.ReconnectTimeout`, 120 s by default. Before, this
+  happened after `ResponseTimeout`, 10 s by default.
+- **`Tunnel.Send` returns the new `ErrConnectionLost`** at once if the connection ends
+  before the gateway has confirmed the message. The message is not repeated, as it may have
+  arrived. While the tunnel is reconnecting, `Send` waits for the new connection, up to
+  `ResponseTimeout`.
+- **`NewTunnel` limits the whole connection setup to `ResponseTimeout`.** Resolving the
+  address and connecting through TCP could take longer before.
 - **DPT 7.003 and 7.004 are packed differently.** The value is in milliseconds, as
   `Unit()` and `Unpack` already assumed. `DPT_7003(10).Pack()` now sends 1 instead
   of 1000. `IsValid()` accepts up to 655350 ms and 6553500 ms.
@@ -72,6 +92,19 @@ packets could crash or block a program using v1.0.0.
 
 ### Fixed: connections
 
+- `Tunnel.Close` returns at once during a reconnect. It could block for `ResponseTimeout`,
+  10 s by default.
+- Tunnels work with gateways that use a separate port for data. The port in the connect
+  response was ignored.
+- If a gateway rejects a message, it is repeated once. The error text is readable and
+  contains the `knxnet.ErrCode`.
+- A pending `Tunnel.Send` no longer delays a reconnect.
+- After a send timeout, the next message could be discarded by the gateway although `Send`
+  reported success, because it had the same sequence number.
+- A dropped TCP connection ended the tunnel for good.
+- Heartbeats no longer overlap if the gateway answers slowly.
+- Tunnels release their channel on the gateway before they reconnect, and close their
+  socket when they give up.
 - On Windows, a single UDP packet over 1024 bytes stopped a router or tunnel from
   receiving.
 - On Linux, an ICMP "port unreachable" message, for example while a gateway restarts,
@@ -117,7 +150,9 @@ packets could crash or block a program using v1.0.0.
 
 ### Added
 
-- `ErrResponseTimeout` is exported.
+- `TunnelConfig.ReconnectTimeout`, see above. A negative value disables the limit.
+- `TunnelSocket.SendTo` and `TunnelSocket.RemoteAddr`.
+- `ErrResponseTimeout` and `ErrConnectionLost` are exported.
 - `DiagnosticReq` and `BasicConfigurationReq` can be unpacked.
 - Tests for malformed packets, TCP framing, closing sockets, bursts of group events, and rounding, and
   the fuzz test `FuzzUnpack` for the packet parser.

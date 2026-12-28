@@ -4,6 +4,7 @@
 package knx
 
 import (
+	"context"
 	"log"
 	"testing"
 	"time"
@@ -18,10 +19,8 @@ func makeTunnelConn(
 	channel uint8,
 ) *Tunnel {
 	return &Tunnel{
-		sock:    sock,
 		config:  config,
-		channel: channel,
-		ack:     make(chan *knxnet.TunnelRes),
+		link:    newTunnelLink(sock, channel, knxnet.HostInfo{Protocol: knxnet.UDP4}),
 		inbound: make(chan cemi.Message, 100),
 	}
 }
@@ -43,11 +42,10 @@ func TestTunnelConn_requestConn(t *testing.T) {
 		}
 
 		conn := Tunnel{
-			sock:   client,
 			config: DefaultTunnelConfig,
 		}
 
-		err = conn.requestConn()
+		_, err = conn.requestConn(context.Background(), client)
 		if err == nil {
 			t.Fatal("Should not succeed")
 		}
@@ -74,98 +72,13 @@ func TestTunnelConn_requestConn(t *testing.T) {
 		config.ResponseTimeout = 1
 
 		conn := Tunnel{
-			sock:   client,
 			config: config,
 		}
 
-		err := conn.requestConn()
+		_, err := conn.requestConn(context.Background(), client)
 		if err != ErrResponseTimeout {
 			t.Fatalf("Expected error %v, got %v", ErrResponseTimeout, err)
 		}
-	})
-
-	// Socket is closed before first resend.
-	t.Run("ResendFails", func(t *testing.T) {
-		client, gateway := newDummySockets()
-
-		t.Run("Gateway", func(t *testing.T) {
-			t.Parallel()
-
-			<-gateway.Inbound()
-
-			_ = client.Close()
-			_ = gateway.Close()
-		})
-
-		t.Run("Client", func(t *testing.T) {
-			t.Parallel()
-
-			config := DefaultTunnelConfig
-			config.ResendInterval = 1
-
-			conn := Tunnel{
-				sock:   client,
-				config: config,
-			}
-
-			err := conn.requestConn()
-			if err == nil {
-				t.Fatal("Should not succeed")
-			}
-		})
-	})
-
-	// The gateway responds to the connection request.
-	t.Run("Resend", func(t *testing.T) {
-		client, gateway := newDummySockets()
-
-		t.Run("Gateway", func(t *testing.T) {
-			t.Parallel()
-
-			defer func() {
-				err := gateway.Close()
-				if err != nil {
-					log.Fatal(err)
-				}
-			}()
-
-			<-gateway.Inbound()
-
-			msg := <-gateway.Inbound()
-			if req, ok := msg.(*knxnet.ConnReq); ok {
-				_ = gateway.sendAny(&knxnet.ConnRes{
-					Channel: 1,
-					Status:  knxnet.NoError,
-					Control: req.Control,
-				})
-			} else {
-				t.Fatalf("Unexpected incoming message type: %T", msg)
-			}
-		})
-
-		t.Run("Client", func(t *testing.T) {
-			t.Parallel()
-
-			defer func() {
-				err := gateway.Close()
-				if err != nil {
-					log.Fatal(err)
-				}
-			}()
-
-			config := DefaultTunnelConfig
-			config.ResendInterval = 1
-
-			conn := Tunnel{
-				sock:   client,
-				config: config,
-			}
-
-			err := conn.requestConn()
-			if err != nil {
-				t.Fatal(err)
-			}
-		})
 	})
 
 	// Inbound channel is closed.
@@ -189,11 +102,10 @@ func TestTunnelConn_requestConn(t *testing.T) {
 		client.closeIn()
 
 		conn := Tunnel{
-			sock:   client,
 			config: DefaultTunnelConfig,
 		}
 
-		err := conn.requestConn()
+		_, err := conn.requestConn(context.Background(), client)
 		if err == nil {
 			t.Fatal("Should not succeed")
 		}
@@ -244,11 +156,10 @@ func TestTunnelConn_requestConn(t *testing.T) {
 			}()
 
 			conn := Tunnel{
-				sock:   client,
 				config: DefaultTunnelConfig,
 			}
 
-			err := conn.requestConn()
+			_, err := conn.requestConn(context.Background(), client)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -302,7 +213,6 @@ func TestTunnelConn_requestConn(t *testing.T) {
 			}()
 
 			conn := Tunnel{
-				sock: client,
 				config: TunnelConfig{
 					ResendInterval:    500 * time.Millisecond,
 					HeartbeatInterval: 1 * time.Second,
@@ -311,7 +221,7 @@ func TestTunnelConn_requestConn(t *testing.T) {
 				},
 			}
 
-			err := conn.requestConn()
+			_, err := conn.requestConn(context.Background(), client)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -369,11 +279,10 @@ func TestTunnelConn_requestConn(t *testing.T) {
 			config.ResendInterval = 1
 
 			conn := Tunnel{
-				sock:   client,
 				config: config,
 			}
 
-			err := conn.requestConn()
+			_, err := conn.requestConn(context.Background(), client)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -417,11 +326,10 @@ func TestTunnelConn_requestConn(t *testing.T) {
 			}()
 
 			conn := Tunnel{
-				sock:   client,
 				config: DefaultTunnelConfig,
 			}
 
-			err := conn.requestConn()
+			_, err := conn.requestConn(context.Background(), client)
 			if err != knxnet.ErrCode(knxnet.ErrConnectionType) {
 				t.Fatalf("Expected error %v, got %v", knxnet.ErrConnectionType, err)
 			}
@@ -443,7 +351,7 @@ func TestTunnelConn_requestState(t *testing.T) {
 
 		conn := makeTunnelConn(client, DefaultTunnelConfig, 1)
 
-		_, err := conn.requestConnState(make(chan knxnet.ErrCode))
+		_, err := conn.requestConnState(context.Background(), conn.link)
 		if err == nil {
 			t.Fatal("Should not succeed")
 		}
@@ -470,113 +378,13 @@ func TestTunnelConn_requestState(t *testing.T) {
 
 		conn := makeTunnelConn(client, config, 1)
 
-		_, err := conn.requestConnState(make(chan knxnet.ErrCode))
+		_, err := conn.requestConnState(context.Background(), conn.link)
 		if err != ErrResponseTimeout {
 			t.Fatalf("Expected error %v, got %v", ErrResponseTimeout, err)
 		}
 	})
 
-	t.Run("ResendFails", func(t *testing.T) {
-		client, gateway := newDummySockets()
-
-		t.Run("Gateway", func(t *testing.T) {
-			t.Parallel()
-
-			defer func() {
-				err := gateway.Close()
-				if err != nil {
-					log.Fatal(err)
-				}
-			}()
-
-			<-gateway.Inbound()
-			client.closeOut()
-		})
-
-		t.Run("Client", func(t *testing.T) {
-			t.Parallel()
-
-			defer func() {
-				err := client.Close()
-				if err != nil {
-					log.Fatal(err)
-				}
-			}()
-
-			config := DefaultTunnelConfig
-			config.ResendInterval = 1
-
-			conn := makeTunnelConn(client, config, 1)
-
-			_, err := conn.requestConnState(make(chan knxnet.ErrCode))
-			if err == nil {
-				t.Fatal("Should not succeed")
-			}
-		})
-	})
-
-	t.Run("Resend", func(t *testing.T) {
-		client, gateway := newDummySockets()
-
-		const channel uint8 = 1
-
-		heartbeat := make(chan knxnet.ErrCode)
-
-		t.Run("Gateway", func(t *testing.T) {
-			t.Parallel()
-
-			defer func() {
-				err := gateway.Close()
-				if err != nil {
-					log.Fatal(err)
-				}
-			}()
-
-			<-gateway.Inbound()
-
-			msg := <-gateway.Inbound()
-			if req, ok := msg.(*knxnet.ConnStateReq); ok {
-				if req.Channel != channel {
-					t.Error("Mismatching channel")
-				}
-
-				if req.Status != 0 {
-					t.Error("Non-null request status")
-				}
-
-				heartbeat <- knxnet.NoError
-			} else {
-				t.Fatalf("Unexpected type %T", msg)
-			}
-		})
-
-		t.Run("Client", func(t *testing.T) {
-			t.Parallel()
-
-			defer func() {
-				err := client.Close()
-				if err != nil {
-					log.Fatal(err)
-				}
-			}()
-
-			config := DefaultTunnelConfig
-			config.ResendInterval = 1
-
-			conn := makeTunnelConn(client, config, channel)
-
-			state, err := conn.requestConnState(heartbeat)
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			if state != knxnet.NoError {
-				t.Fatalf("Unexpected connection state: %v", state)
-			}
-		})
-	})
-
-	t.Run("InboundClosed", func(t *testing.T) {
+	t.Run("Cancelled", func(t *testing.T) {
 		client, gateway := newDummySockets()
 		defer func() {
 			err := client.Close()
@@ -591,12 +399,12 @@ func TestTunnelConn_requestState(t *testing.T) {
 			}
 		}()
 
-		heartbeat := make(chan knxnet.ErrCode)
-		close(heartbeat)
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
 
 		conn := makeTunnelConn(client, DefaultTunnelConfig, 1)
 
-		_, err := conn.requestConnState(heartbeat)
+		_, err := conn.requestConnState(ctx, conn.link)
 		if err == nil {
 			t.Fatal("Should not succeed")
 		}
@@ -647,7 +455,9 @@ func TestTunnelConn_requestState(t *testing.T) {
 
 			conn := makeTunnelConn(client, DefaultTunnelConfig, channel)
 
-			state, err := conn.requestConnState(heartbeat)
+			conn.link.state = heartbeat
+
+			state, err := conn.requestConnState(context.Background(), conn.link)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -703,7 +513,9 @@ func TestTunnelConn_requestState(t *testing.T) {
 
 			conn := makeTunnelConn(client, DefaultTunnelConfig, channel)
 
-			state, err := conn.requestConnState(heartbeat)
+			conn.link.state = heartbeat
+
+			state, err := conn.requestConnState(context.Background(), conn.link)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -751,7 +563,7 @@ func TestTunnelConn_requestTunnel(t *testing.T) {
 		}()
 
 		config := DefaultTunnelConfig
-		config.ResponseTimeout = 1
+		config.ResendInterval = 1
 
 		conn := makeTunnelConn(client, config, 1)
 
@@ -789,7 +601,7 @@ func TestTunnelConn_requestTunnel(t *testing.T) {
 			}()
 
 			config := DefaultTunnelConfig
-			config.ResendInterval = 1
+			config.ResendInterval = 50 * time.Millisecond
 
 			conn := makeTunnelConn(client, config, 1)
 
@@ -845,10 +657,10 @@ func TestTunnelConn_requestTunnel(t *testing.T) {
 			}()
 
 			config := DefaultTunnelConfig
-			config.ResendInterval = 1
+			config.ResendInterval = 50 * time.Millisecond
 
 			conn := makeTunnelConn(client, config, channel)
-			conn.ack = ack
+			conn.link.ack = ack
 
 			err := conn.requestTunnel(&cemi.UnsupportedMessage{})
 			if err != nil {
@@ -857,7 +669,7 @@ func TestTunnelConn_requestTunnel(t *testing.T) {
 		})
 	})
 
-	t.Run("ClosedAckChannel", func(t *testing.T) {
+	t.Run("ConnectionLost", func(t *testing.T) {
 		client, gateway := newDummySockets()
 		defer func() {
 			err := client.Close()
@@ -873,11 +685,11 @@ func TestTunnelConn_requestTunnel(t *testing.T) {
 		}()
 
 		conn := makeTunnelConn(client, DefaultTunnelConfig, 1)
-		close(conn.ack)
+		close(conn.link.down)
 
 		err := conn.requestTunnel(&cemi.UnsupportedMessage{})
-		if err == nil {
-			t.Fatal("Should not succeed")
+		if err != ErrConnectionLost {
+			t.Fatalf("Expected %v, got %v", ErrConnectionLost, err)
 		}
 	})
 
@@ -912,8 +724,6 @@ func TestTunnelConn_requestTunnel(t *testing.T) {
 					SeqNumber: req.SeqNumber + 10,
 					Status:    0,
 				}
-
-				close(ack)
 			} else {
 				t.Fatalf("Unexpected type %T", msg)
 			}
@@ -929,12 +739,15 @@ func TestTunnelConn_requestTunnel(t *testing.T) {
 				}
 			}()
 
-			conn := makeTunnelConn(client, DefaultTunnelConfig, channel)
-			conn.ack = ack
+			config := DefaultTunnelConfig
+			config.ResendInterval = 100 * time.Millisecond
+
+			conn := makeTunnelConn(client, config, channel)
+			conn.link.ack = ack
 
 			err := conn.requestTunnel(&cemi.UnsupportedMessage{})
-			if err == nil {
-				t.Fatal("Should not succeed")
+			if err != ErrResponseTimeout {
+				t.Fatalf("Expected %v, got %v", ErrResponseTimeout, err)
 			}
 		})
 	})
@@ -982,7 +795,7 @@ func TestTunnelConn_requestTunnel(t *testing.T) {
 			}()
 
 			conn := makeTunnelConn(client, DefaultTunnelConfig, channel)
-			conn.ack = ack
+			conn.link.ack = ack
 
 			err := conn.requestTunnel(&cemi.UnsupportedMessage{})
 			if err == nil {
@@ -1034,7 +847,7 @@ func TestTunnelConn_requestTunnel(t *testing.T) {
 			}()
 
 			conn := makeTunnelConn(client, DefaultTunnelConfig, channel)
-			conn.ack = ack
+			conn.link.ack = ack
 
 			err := conn.requestTunnel(&cemi.UnsupportedMessage{})
 			if err != nil {
@@ -1065,7 +878,7 @@ func TestTunnelConn_handleTunnelReq(t *testing.T) {
 		conn := makeTunnelConn(client, DefaultTunnelConfig, 1)
 		req := &knxnet.TunnelReq{Channel: 2, SeqNumber: 0, Payload: &cemi.UnsupportedMessage{}}
 
-		err := conn.handleTunnelReq(req, &seqNumber)
+		err := conn.handleTunnelReq(conn.link, req, &seqNumber)
 		if err == nil {
 			t.Fatal("Should not succeed")
 		}
@@ -1101,7 +914,7 @@ func TestTunnelConn_handleTunnelReq(t *testing.T) {
 			Payload:   &cemi.UnsupportedMessage{},
 		}
 
-		err := conn.handleTunnelReq(req, &seqNumber)
+		err := conn.handleTunnelReq(conn.link, req, &seqNumber)
 		if err == nil {
 			t.Error("Should not succeed")
 		}
@@ -1167,7 +980,7 @@ func TestTunnelConn_handleTunnelReq(t *testing.T) {
 				Payload:   &cemi.UnsupportedMessage{},
 			}
 
-			err := conn.handleTunnelReq(req, &seqNumber)
+			err := conn.handleTunnelReq(conn.link, req, &seqNumber)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1201,7 +1014,7 @@ func TestTunnelConn_handleTunnelRes(t *testing.T) {
 
 		res := &knxnet.TunnelRes{Channel: 2, SeqNumber: 0, Status: 0}
 
-		err := conn.handleTunnelRes(res)
+		err := conn.handleTunnelRes(conn.link, res)
 		if err == nil {
 			t.Fatal("Should not succeed")
 		}
@@ -1209,7 +1022,7 @@ func TestTunnelConn_handleTunnelRes(t *testing.T) {
 
 	t.Run("Ok", func(t *testing.T) {
 		client, gateway := newDummySockets()
-		ack := make(chan *knxnet.TunnelRes)
+		ack := make(chan *knxnet.TunnelRes, 1)
 
 		t.Run("Worker", func(t *testing.T) {
 			t.Parallel()
@@ -1228,11 +1041,11 @@ func TestTunnelConn_handleTunnelRes(t *testing.T) {
 			}()
 
 			conn := makeTunnelConn(client, DefaultTunnelConfig, 1)
-			conn.ack = ack
+			conn.link.ack = ack
 
 			res := &knxnet.TunnelRes{Channel: 1, SeqNumber: 0, Status: 0}
 
-			err := conn.handleTunnelRes(res)
+			err := conn.handleTunnelRes(conn.link, res)
 			if err != nil {
 				t.Fatal(err)
 			}

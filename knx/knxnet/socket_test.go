@@ -207,3 +207,22 @@ func TestSocket_PortUnreachable(t *testing.T) {
 	sendTestUDP(t, server, AllocAndPack(&DiscRes{}), sock)
 	expectDiscRes(t, sock)
 }
+
+// The local address is sent to the gateway if TunnelConfig.SendLocalAddress is set.
+func TestTunnelSocketUDP_Addresses(t *testing.T) {
+	server := listenTestUDP(t, 0)
+	sock := dialTestUDP(t, server.LocalAddr().String())
+
+	info, err := HostInfoFromAddress(sock.LocalAddr())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if info.Address != (Address{127, 0, 0, 1}) || info.Protocol != UDP4 {
+		t.Errorf("Unexpected local address: %+v", info)
+	}
+
+	if sock.RemoteAddr().String() != server.LocalAddr().String() {
+		t.Errorf("Got remote address %v, want %v", sock.RemoteAddr(), server.LocalAddr())
+	}
+}

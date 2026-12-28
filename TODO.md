@@ -84,21 +84,36 @@ points below did not. All were [confirmed] and fixed on 2026-12-28.
 
 Tunnel (`knx/tunnel.go`)
 
-- [ ] **`Close()` blocks during a reconnect** [confirmed: 2.8 s with a 3 s
-  timeout; 10 s by default]. `requestConn` does not watch `conn.done`.
-- [ ] **A pending `Send` delays a reconnect** [by reading]. `requestTunnel` holds
-  `seqMu` while waiting for the ack, and `requestConn` needs `seqMu` to reset the
-  sequence number. Packets are not processed until `Send` times out.
-- [ ] **A send timeout leaves the sequence number in doubt** [by reading]. If the
-  gateway got the request but its ack was lost, the next, different telegram
-  reuses the number and can be discarded as a duplicate while `Send` reports
-  success. Reconnect after an ack timeout.
-- [ ] **No reconnect if the socket closes** [by reading]. `errInboundClosed` ends
-  the worker, so a dropped TCP connection is final. Either redial or document
-  that the caller must.
-- [ ] **Heartbeats can overlap** [by reading]. Interval and response timeout are
-  both 10 s, and each heartbeat runs in its own goroutine. After a reconnect, an
-  old one can stay blocked until `Close()`.
+Fixed on 2026-12-28, see `tunnel_reconnect_test.go`.
+
+- [x] **`Close()` blocked during a reconnect** [confirmed: 4 s with a 4 s timeout; 10 s
+  by default]. It now aborts the reconnect.
+- [x] **A pending `Send` delayed a reconnect** [confirmed]. It now ends at once with
+  `ErrConnectionLost`.
+- [x] **A send timeout left the sequence number in doubt** [by reading]. If the gateway
+  got the request but its ack was lost, the next telegram reused the number and could be
+  discarded as a duplicate while `Send` reported success. The tunnel now reconnects.
+- [x] **No reconnect if the socket closed** [confirmed with TCP]. The tunnel now opens a
+  new socket for every reconnect.
+- [x] **Heartbeats could overlap** [confirmed]. There is now one heartbeat worker per
+  connection, which ends with it.
+
+Differences from 03_08_04 Tunnelling v01.05.03 and 03_08_02 Core v01.05.01. Fixed on
+2026-12-28, not tested with a real gateway yet.
+
+- [x] **One failed heartbeat ended the connection.** The request is now repeated three times,
+  both after a timeout and after an error status (Core p. 14).
+- [x] **Heartbeats were sent every 10 s instead of 60 s** (Core p. 14).
+- [x] **Unconfirmed requests were repeated every 500 ms for 10 s.** They are now repeated once
+  after 1 s, and the tunnel reconnects after another second (Tunnelling p. 8).
+- [x] **A `TUNNELLING_ACK` with an error status was not repeated.** It is now handled like a
+  missing one (Tunnelling p. 8).
+- [x] **Connection requests were repeated every 500 ms**, so a slow gateway could reserve
+  several channels. They are now only repeated if the gateway is busy (Core p. 12).
+- [x] **The data endpoint of the server was ignored** (Core p. 12, 31, 39). It is now used,
+  unless its IP address differs from the gateway address, which indicates NAT.
+- [x] The tunnel gave up if reconnecting took longer than 10 s. The limit is now 120 s and can
+  be changed or disabled with `TunnelConfig.ReconnectTimeout`.
 
 Router (`knx/router.go`)
 
