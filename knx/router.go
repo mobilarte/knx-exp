@@ -236,7 +236,7 @@ type GroupRouter struct {
 func NewGroupRouter(multicastAddress string, config RouterConfig) (gr GroupRouter, err error) {
 	gr.Router, err = NewRouter(multicastAddress, config)
 	if err == nil {
-		gr.inbound = make(chan GroupEvent)
+		gr.inbound = make(chan GroupEvent, inboundBufferSize)
 		go serveGroupInbound(gr.Router.Inbound(), gr.inbound)
 	}
 
