@@ -1,4 +1,4 @@
-// Copyright 2025 Martin Müller.
+// Copyright 2026 Martin Müller.
 // Licensed under the MIT license which can be found in the LICENSE file.
 // Described in 03_08_07 KNXnetIP Remote Configuration and Diagnosis v01.01.02 AS.pdf
 
@@ -473,7 +473,7 @@ func (di *DescriptionBlock) Unpack(data []byte) (n uint, err error) {
 
 			// known DIBs without data will be silently ignored.
 			if length > 2 {
-				_, err = u.Unpack(data[n+2 : n+uint(length)-2])
+				_, err = u.Unpack(data[n+2 : n+uint(length)])
 				if err != nil {
 					return 0, err
 				}
