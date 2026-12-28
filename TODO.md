@@ -105,12 +105,18 @@ Router (`knx/router.go`)
 - [x] **Resent messages were stored again** [confirmed: 4 sent, 4 resent, 8
   retained]. Duplicates displaced real history and were resent on the next
   `RoutingLost`. Fixed on 2026-12-28.
-- [ ] **RoutingBusy wait is capped at 50 ms** (`maxWaitTime`, line 62), even if
-  the router asks for longer. Check against the routing specification.
+- [x] **Flow control did not follow the specification** (03_08_05 Routing v01.05.01,
+  p. 10 and 11) [confirmed]. The wait was capped at 50 ms, the random time was mostly
+  cut off, overlapping busy frames added up, receiving stopped, and waiting messages
+  were still sent. Rewritten on 2026-12-28 in `knx/flow.go`.
+- [x] **Resending after `RoutingLost` is now optional** (`RouterConfig.ResendLost`) and
+  off by default. The specification does not mention it, and it can repeat relative
+  commands.
 - [x] Simplify the nested loop in `getLastMessages`.
 - [ ] The retainer keeps the caller's message by reference (existing TODO in
   `send`). Later changes by the caller alter what is resent.
-- [ ] A zero `RouterConfig` leaves `PostSendPauseDuration` at 0, although the
+- [ ] A zero `RouterConfig` leaves `PostSendPauseDuration` at 0 (the specification shows at
+  least 5 ms between messages, 03_08_05 figure 5), although the
   `NewRouter` comment promises defaults. Fix the code or the comment.
 
 Sockets and discovery
@@ -172,7 +178,9 @@ Sockets and discovery
   allows several, such as KNX addresses (03_08_07, p. 8 and 9).
 - [ ] `Selector.Set(false, nil)` creates selector type 0, which 03_08_07 does not define
   (p. 9). Return an error or document it.
-- [ ] Resolve the length checks marked TODO in `knxnet/router.go`.
+- [ ] Resolve the length checks marked TODO in `knxnet/router.go`. `RoutingLost` has
+  length 4. For `RoutingBusy`, accept 4 and 6: the frame has 6 bytes, but the example in
+  03_08_05 (p. 19) says 4.
 - [ ] `util.Logger` is an unsynchronised global. Document that it must be set
   before any connection is opened, or make it safe to change.
 - [ ] Fix comments with the wrong number: `DPT_8006`
@@ -193,7 +201,7 @@ Sockets and discovery
 - [ ] Run `FuzzUnpack` in CI for a short time.
 - [ ] Add pack/unpack round trips for every service and every registered DPT. The
   DPT tests mostly check `Unpack` and `String()`, which hid the scaling errors.
-- [ ] Test the router's reaction to `RoutingBusy`.
+- [x] Test the router's reaction to `RoutingBusy`.
 - [ ] Test the sockets over loopback: short lengths, closing, no reader.
 - [ ] Add captured frames from real devices for search, description and diagnostics.
 

@@ -16,6 +16,12 @@ packets could crash or block a program using v1.0.0.
   messages are dropped and logged through `util.Logger`. Before, nothing was
   dropped, but goroutines piled up without limit and the order was not guaranteed.
   Read from `Inbound()` continuously.
+- **Routers no longer resend messages after `RoutingLost`.** The indication does not
+  tell whose messages were lost, so commands that did arrive could be repeated. Set
+  `RouterConfig.ResendLost` to get the old behaviour. `RetainCount` has no effect
+  without it.
+- **`Router.Send` can block longer.** It waits as long as a busy router asks for, see
+  below. If the router is closed meanwhile, `Send` returns an error.
 - **DPT 7.003 and 7.004 are packed differently.** The value is in milliseconds, as
   `Unit()` and `Unpack` already assumed. `DPT_7003(10).Pack()` now sends 1 instead
   of 1000. `IsValid()` accepts up to 655350 ms and 6553500 ms.
@@ -61,6 +67,10 @@ packets could crash or block a program using v1.0.0.
 - Errors while closing sockets no longer end the whole program through
   `log.Fatal`. `Discover`, `DescribeTunnel` and the diagnostic functions return
   them, the others log them.
+- `RoutingBusy` is handled as specified in 03_08_05. Sending stops at once for the
+  requested time (up to 100 ms instead of 50 ms), plus a random time that grows with the
+  number of recent busy frames. Overlapping requests no longer add up, and messages are
+  still received during the wait.
 - Routers send on the configured `Interface`. Before, it was only used for
   receiving.
 - The socket is closed if joining the multicast group fails.

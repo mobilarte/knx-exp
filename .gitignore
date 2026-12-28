@@ -1,3 +1,14 @@
+# Test output
 cover.out
-helpers/
+coverage.out
+*.test
+
+# Editors and local files
 .vscode/
+helpers/
+
+# Private: KNX specifications are copyrighted and must not be published
+docs/
+
+# Superseded changelog, kept locally
+CHANGELOG_old.md

@@ -53,7 +53,7 @@ func TestRouter_ResendLost(t *testing.T) {
 	defer client.closeIn()
 	defer gateway.closeIn()
 
-	router := &Router{sock: client, config: RouterConfig{RetainCount: 3}, retainer: list.New()}
+	router := &Router{sock: client, config: RouterConfig{RetainCount: 3, ResendLost: true}, retainer: list.New()}
 
 	// receive returns the destinations of the next messages.
 	receive := func(count int) []uint16 {
@@ -124,5 +124,165 @@ func TestRouter_ResendLost(t *testing.T) {
 
 	if got, want := receive(3), []uint16{3, 4, 5}; !slices.Equal(got, want) {
 		t.Errorf("Got %v, want %v", got, want)
+	}
+}
+
+// startRouter starts a router that is connected to the returned gateway socket.
+func startRouter(t *testing.T, config RouterConfig) (*Router, *dummySocket) {
+	t.Helper()
+
+	client, gateway := newDummySockets()
+	router := &Router{
+		sock:          client,
+		config:        checkRouterConfig(config),
+		inbound:       make(chan cemi.Message, inboundBufferSize),
+		retainer:      list.New(),
+		postSendPause: config.PostSendPauseDuration,
+		done:          make(chan struct{}),
+	}
+
+	go router.serve()
+
+	t.Cleanup(gateway.closeIn)
+	t.Cleanup(client.closeIn)
+
+	return router, gateway
+}
+
+func groupWrite(destination cemi.GroupAddr) *cemi.LDataInd {
+	return &cemi.LDataInd{LData: buildGroupOutbound(GroupEvent{
+		Command:     GroupWrite,
+		Destination: destination,
+		Data:        []byte{1},
+	})}
+}
+
+// sendInd lets the gateway send services, followed by an indication. It returns after the router has
+// processed all of them.
+func sendInd(t *testing.T, router *Router, gateway *dummySocket, services ...knxnet.Service) {
+	t.Helper()
+
+	for _, srv := range append(services, &knxnet.RoutingInd{Payload: groupWrite(1)}) {
+		if err := gateway.sendAny(srv); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	select {
+	case <-router.Inbound():
+	case <-time.After(5 * time.Second):
+		t.Fatal("Router does not receive messages")
+	}
+}
+
+func TestRouter_Busy(t *testing.T) {
+	const wait = 100 * time.Millisecond
+
+	for _, control := range []uint16{0, 1} {
+		router, gateway := startRouter(t, RouterConfig{})
+		busy := &knxnet.RoutingBusy{WaitTime: wait, Control: control}
+		start := time.Now()
+
+		// Simultaneous frames neither add up nor prevent the router from receiving.
+		sendInd(t, router, gateway, busy, busy, busy, busy, busy)
+
+		if elapsed := time.Since(start); elapsed >= wait {
+			t.Errorf("Receiving has been blocked for %v", elapsed)
+		}
+
+		if err := router.Send(groupWrite(2)); err != nil {
+			t.Fatal(err)
+		}
+
+		// At most 100 ms + 50 ms. The margin is for slow machines, 5 * 100 ms would be too long.
+		if elapsed := time.Since(start); elapsed < wait || elapsed > 4*wait {
+			t.Errorf("Sending has been blocked for %v", elapsed)
+		}
+	}
+}
+
+// Messages that already wait to be sent must be held back as well.
+func TestRouter_BusyStopsPendingMessages(t *testing.T) {
+	router, gateway := startRouter(t, RouterConfig{PostSendPauseDuration: 20 * time.Millisecond})
+
+	const count = 5
+
+	sent := make(chan time.Time, count)
+
+	for range count {
+		go func() {
+			if err := router.Send(groupWrite(2)); err != nil {
+				t.Error(err)
+			}
+
+			sent <- time.Now()
+		}()
+	}
+
+	<-sent
+	sendInd(t, router, gateway, &knxnet.RoutingBusy{WaitTime: 100 * time.Millisecond})
+
+	busy := time.Now()
+
+	for range count - 1 {
+		// A message may have been sent just before the busy frame has been processed.
+		if at := <-sent; at.After(busy) && at.Sub(busy) < 80*time.Millisecond {
+			t.Errorf("Message sent %v after the busy frame", at.Sub(busy))
+		}
+	}
+}
+
+func TestRouter_CloseWhileBusy(t *testing.T) {
+	router, gateway := startRouter(t, RouterConfig{})
+
+	// Block for much longer than a busy frame could.
+	sendInd(t, router, gateway)
+	router.flow.mu.Lock()
+	router.flow.blockedUntil = time.Now().Add(time.Hour)
+	router.flow.mu.Unlock()
+
+	result := make(chan error, 1)
+	go func() { result <- router.Send(groupWrite(2)) }()
+
+	// This is what happens when the socket is closed.
+	router.sock.(*dummySocket).closeIn()
+
+	select {
+	case err := <-result:
+		if err == nil {
+			t.Error("Expected an error")
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("Send is still blocked")
+	}
+}
+
+// Lost messages are only resent on request.
+func TestRouter_ResendLostOption(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		router, gateway := startRouter(t, RouterConfig{ResendLost: enabled})
+
+		if err := router.Send(groupWrite(7)); err != nil {
+			t.Fatal(err)
+		}
+
+		<-gateway.Inbound()
+		sendInd(t, router, gateway, &knxnet.RoutingLost{Count: 1})
+
+		resent := false
+
+		select {
+		case <-gateway.Inbound():
+			resent = true
+		case <-time.After(200 * time.Millisecond):
+		}
+
+		if resent != enabled {
+			t.Errorf("ResendLost %t: message resent: %t", enabled, resent)
+		}
+	}
+
+	if DefaultRouterConfig.ResendLost {
+		t.Error("Resending must be off by default")
 	}
 }

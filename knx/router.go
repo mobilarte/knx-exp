@@ -18,9 +18,13 @@ import (
 
 // A RouterConfig determines certain properties of a Router.
 type RouterConfig struct {
-	// Specify how many sent messages to retain. This is important for when a router indicates that
-	// it has lost some messages. If you do not expect to saturate the router, keep this low.
+	// Specify how many sent messages to retain. Only relevant if ResendLost is enabled.
 	RetainCount uint
+	// Specifies if the last messages should be sent again when a router indicates that it has lost
+	// some messages. The indication does not tell whose messages have been lost, so messages that
+	// did arrive can be repeated. This is a problem for relative commands, such as dimming steps.
+	// The KNX specification does not mention resending.
+	ResendLost bool
 	// Specifies the interface used to send and receive KNXNet/IP packets. If the interface
 	// is nil, the system-assigned multicast interface is used.
 	Interface *net.Interface
@@ -55,11 +59,13 @@ type Router struct {
 	config        RouterConfig
 	inbound       chan cemi.Message
 	sendMu        sync.Mutex
-	retainer      *list.List
 	postSendPause time.Duration
-}
+	flow          flowControl
+	done          chan struct{}
 
-const maxWaitTime = 50 * time.Millisecond
+	retainMu sync.Mutex
+	retainer *list.List
+}
 
 // NewRouter creates a new Router that joins the given multicast group. You may pass a
 // zero-initialized value as parameter config, the default values will be set up.
@@ -77,6 +83,7 @@ func NewRouter(multicastAddress string, config RouterConfig) (*Router, error) {
 		inbound:       make(chan cemi.Message, inboundBufferSize),
 		retainer:      list.New(),
 		postSendPause: config.PostSendPauseDuration,
+		done:          make(chan struct{}),
 	}
 
 	go r.serve()
@@ -84,7 +91,7 @@ func NewRouter(multicastAddress string, config RouterConfig) (*Router, error) {
 	return r, nil
 }
 
-// Send transmits a packet.
+// Send transmits a packet. It blocks while a router indicates that it is busy.
 func (router *Router) Send(data cemi.Message) error {
 	if data == nil {
 		return errors.New("nil-pointers are not sendable")
@@ -119,7 +126,8 @@ func (router *Router) pushInbound(msg cemi.Message) {
 // send transmits a packet. Messages that are resent must not be retained, because the retainer
 // already contains them.
 func (router *Router) send(data cemi.Message, retain bool) (err error) {
-	// We lock this before doing any sending so the server goroutine can adjust the flow control.
+	// Messages are sent one after the other. The server goroutine must not acquire this lock, so that
+	// it can receive messages in the meantime.
 	router.sendMu.Lock()
 
 	defer func() {
@@ -133,8 +141,15 @@ func (router *Router) send(data cemi.Message, retain bool) (err error) {
 		}()
 	}()
 
+	if !router.flow.wait(router.done) {
+		return errors.New("router is closed")
+	}
+
 	err = router.sock.Send(&knxnet.RoutingInd{Payload: data})
-	if err == nil && retain {
+	if err == nil && retain && router.config.ResendLost {
+		router.retainMu.Lock()
+		defer router.retainMu.Unlock()
+
 		// Store this for potential resending.
 		// TODO: Ensure that the retained value is independent from the parameter, i.e. not modified
 		//       when the user changes a member of data.
@@ -151,6 +166,9 @@ func (router *Router) send(data cemi.Message, retain bool) (err error) {
 
 // getLastMessages returns the last count messages from the retainer in FIFO order.
 func (router *Router) getLastMessages(count uint16) []cemi.Message {
+	router.retainMu.Lock()
+	defer router.retainMu.Unlock()
+
 	messages := make([]cemi.Message, min(int(count), router.retainer.Len()))
 
 	elem := router.retainer.Back()
@@ -164,12 +182,7 @@ func (router *Router) getLastMessages(count uint16) []cemi.Message {
 
 // resendLost resends the last count messages. They stay in the retainer.
 func (router *Router) resendLost(count uint16) {
-	router.sendMu.Lock()
-	defer router.sendMu.Unlock()
-
-	messages := router.getLastMessages(count)
-
-	go router.sendMultiple(messages)
+	go router.sendMultiple(router.getLastMessages(count))
 }
 
 // serve listens for incoming routing-related packets.
@@ -178,6 +191,7 @@ func (router *Router) serve() {
 	defer util.Log(router, "Worker exited")
 
 	defer close(router.inbound)
+	defer close(router.done)
 
 	for msg := range router.sock.Inbound() {
 		switch msg := msg.(type) {
@@ -186,24 +200,15 @@ func (router *Router) serve() {
 			router.pushInbound(msg.Payload)
 
 		case *knxnet.RoutingBusy:
-			var trandom time.Duration
-			// If Control is 0, we should add a specified random amount of time
-			// to the WaitTime. Otherwise, it is not specified, we just wait WaitTime.
-			if msg.Control == 0 {
-				trandom = time.Duration(rand.Float64()*50) * time.Millisecond
-			}
-
-			// Inhibit sending for the given time.
-			router.sendMu.Lock()
-
-			// Cap wait time.
-			waitTime := min(msg.WaitTime+trandom, maxWaitTime)
-
-			time.AfterFunc(waitTime, router.sendMu.Unlock)
+			// The control field makes no difference, because no value other than 0 is supported.
+			router.flow.busy(time.Now(), msg.WaitTime, rand.Float64())
 
 		case *knxnet.RoutingLost:
-			// Resend the last msg.Count messages.
-			router.resendLost(msg.Count)
+			util.Log(router, "A router has lost %d messages, status: %v", msg.Count, msg.Status)
+
+			if router.config.ResendLost {
+				router.resendLost(msg.Count)
+			}
 		}
 	}
 }
