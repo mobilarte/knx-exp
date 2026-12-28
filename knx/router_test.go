@@ -286,3 +286,38 @@ func TestRouter_ResendLostOption(t *testing.T) {
 		t.Error("Resending must be off by default")
 	}
 }
+
+func TestCheckRouterConfig(t *testing.T) {
+	if got := checkRouterConfig(RouterConfig{}); got != DefaultRouterConfig {
+		t.Errorf("Zero config: got %+v, want %+v", got, DefaultRouterConfig)
+	}
+
+	// Explicit values are kept. A negative pause disables it.
+	for _, pause := range []time.Duration{-1, 5 * time.Millisecond} {
+		config := RouterConfig{RetainCount: 5, ResendLost: true, PostSendPauseDuration: pause}
+		if got := checkRouterConfig(config); got != config {
+			t.Errorf("Got %+v, want %+v", got, config)
+		}
+	}
+}
+
+func TestNewRouter_PostSendPause(t *testing.T) {
+	for _, tt := range []struct {
+		pause, want time.Duration
+	}{
+		{0, 20 * time.Millisecond},
+		{5 * time.Millisecond, 5 * time.Millisecond},
+		{-1, -1},
+	} {
+		router, err := NewRouter("239.255.77.77:0", RouterConfig{PostSendPauseDuration: tt.pause})
+		if err != nil {
+			t.Skipf("Multicast is not available: %v", err)
+		}
+
+		if router.postSendPause != tt.want {
+			t.Errorf("Pause %v: got %v, want %v", tt.pause, router.postSendPause, tt.want)
+		}
+
+		router.Close()
+	}
+}

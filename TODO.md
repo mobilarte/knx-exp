@@ -115,25 +115,27 @@ Router (`knx/router.go`)
 - [x] Simplify the nested loop in `getLastMessages`.
 - [ ] The retainer keeps the caller's message by reference (existing TODO in
   `send`). Later changes by the caller alter what is resent.
-- [ ] A zero `RouterConfig` leaves `PostSendPauseDuration` at 0 (the specification shows at
-  least 5 ms between messages, 03_08_05 figure 5), although the
-  `NewRouter` comment promises defaults. Fix the code or the comment.
+- [x] A zero `RouterConfig` left `PostSendPauseDuration` at 0, although the `NewRouter`
+  comment promises defaults. 0 now means 20 ms, a negative value disables the pause.
 
 Sockets and discovery
 
-- [ ] **Receive goroutine leaks after `Close()`** [confirmed]. It blocks on
-  `inbound <- payload` when nobody reads. `Discover`, `Diagnostic*` and
-  `DescribeTunnel` stop reading at their timeout, so late answers trigger it.
-  Add a `done` channel to the sockets.
-- [ ] **Busy loop if the socket fails** [by reading]. Those three functions do not
-  check whether `Inbound()` is closed and spin until the timeout.
-- [ ] **`DescribeTunnel` returns `nil, nil` on timeout**, inviting a nil
-  dereference. Return an error.
+- [x] **Receive goroutine leaks after `Close()`** [confirmed]. It blocked on
+  `inbound <- payload` when nobody read, for example when a late answer arrived after
+  `Discover` had stopped reading. `Close()` now ends it. Fixed on 2026-12-28.
+- [x] **Busy loop if the socket fails** [by reading]. `Discover`, `Diagnostic*` and
+  `DescribeTunnel` did not check whether `Inbound()` is closed and spun until the
+  timeout. They now return an error at once. Fixed on 2026-12-28.
+- [x] **`DescribeTunnel` returned `nil, nil` on timeout**, inviting a nil
+  dereference. It now returns `ErrResponseTimeout`. Fixed on 2026-12-28.
 - [x] **Diagnostic requests advertised `0.0.0.0:3671`** as the reply address
   [confirmed on Windows]. They now contain the multicast address, like `Discover` and
   the example in 03_08_07 (p. 11). Fixed on 2026-12-28.
-- [ ] Any UDP read error ends the receiver. Check on Linux whether an ICMP "port
-  unreachable" does this to a tunnel; it did not in a loopback test on Windows.
+- [x] **ICMP "port unreachable" ended the UDP receiver** [confirmed on Linux, not on
+  Windows]. The receiver now continues after such errors. Fixed on 2026-12-28.
+- [x] **A UDP packet over 1024 bytes ended the receiver on Windows** [confirmed]. One
+  such packet was enough to stop a router or tunnel. The buffer now fits any UDP
+  packet. Fixed on 2026-12-28.
 
 ## 4. Low: datapoint types and API
 
@@ -202,7 +204,7 @@ Sockets and discovery
 - [ ] Add pack/unpack round trips for every service and every registered DPT. The
   DPT tests mostly check `Unpack` and `String()`, which hid the scaling errors.
 - [x] Test the router's reaction to `RoutingBusy`.
-- [ ] Test the sockets over loopback: short lengths, closing, no reader.
+- [x] Test the sockets over loopback: short lengths, closing, no reader.
 - [ ] Add captured frames from real devices for search, description and diagnostics.
 
 ## 7. Project and documentation

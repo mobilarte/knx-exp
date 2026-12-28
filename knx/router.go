@@ -30,7 +30,7 @@ type RouterConfig struct {
 	Interface *net.Interface
 	// Specifies if Multicast Loopback should be enabled.
 	MulticastLoopbackEnabled bool
-	// Pause duration after sending. 0 means disabled.
+	// Pause duration after sending. 0 means the default of 20 ms, a negative value disables the pause.
 	// According to the specification, we may choose to always pause for 20 ms after transmitting,
 	// but we should always pause for at least 5 ms on a multicast address.
 	PostSendPauseDuration time.Duration
@@ -43,10 +43,14 @@ var DefaultRouterConfig = RouterConfig{
 	PostSendPauseDuration:    20 * time.Millisecond,
 }
 
-// checkRouterConfig validates the given RouterConfig.
+// checkRouterConfig replaces values that are not set by their defaults.
 func checkRouterConfig(config RouterConfig) RouterConfig {
 	if config.RetainCount == 0 {
 		config.RetainCount = DefaultRouterConfig.RetainCount
+	}
+
+	if config.PostSendPauseDuration == 0 {
+		config.PostSendPauseDuration = DefaultRouterConfig.PostSendPauseDuration
 	}
 
 	return config

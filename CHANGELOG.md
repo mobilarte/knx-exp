@@ -20,8 +20,16 @@ packets could crash or block a program using v1.0.0.
   tell whose messages were lost, so commands that did arrive could be repeated. Set
   `RouterConfig.ResendLost` to get the old behaviour. `RetainCount` has no effect
   without it.
+- **`RouterConfig.PostSendPauseDuration` 0 now means the default of 20 ms**, so that a
+  zero `RouterConfig` works as documented. It disabled the pause before. Use a negative
+  value for that, but note that the KNX specification expects at least 5 ms between
+  messages after a router was busy.
 - **`Router.Send` can block longer.** It waits as long as a busy router asks for, see
   below. If the router is closed meanwhile, `Send` returns an error.
+- **`DescribeTunnel` returns `ErrResponseTimeout`** if the server does not answer in
+  time. It returned `nil, nil` before.
+- **Connecting to a closed UDP port can take until the response timeout on Linux.** It
+  could fail at once before, see the "port unreachable" fix below.
 - **DPT 7.003 and 7.004 are packed differently.** The value is in milliseconds, as
   `Unit()` and `Unpack` already assumed. `DPT_7003(10).Pack()` now sends 1 instead
   of 1000. `IsValid()` accepts up to 655350 ms and 6553500 ms.
@@ -64,6 +72,14 @@ packets could crash or block a program using v1.0.0.
 
 ### Fixed: connections
 
+- On Windows, a single UDP packet over 1024 bytes stopped a router or tunnel from
+  receiving.
+- On Linux, an ICMP "port unreachable" message, for example while a gateway restarts,
+  stopped a tunnel from receiving.
+- Closing a socket with unread messages left a goroutine behind.
+- `Discover`, `DescribeTunnel` and the diagnostic functions return an error at once if
+  the socket fails. They used full CPU power until the timeout. `Discover` and the
+  diagnostic functions also return the responses received so far.
 - Errors while closing sockets no longer end the whole program through
   `log.Fatal`. `Discover`, `DescribeTunnel` and the diagnostic functions return
   them, the others log them.
@@ -101,8 +117,9 @@ packets could crash or block a program using v1.0.0.
 
 ### Added
 
+- `ErrResponseTimeout` is exported.
 - `DiagnosticReq` and `BasicConfigurationReq` can be unpacked.
-- Tests for malformed packets, TCP framing, bursts of group events, and rounding, and
+- Tests for malformed packets, TCP framing, closing sockets, bursts of group events, and rounding, and
   the fuzz test `FuzzUnpack` for the packet parser.
 
 ### Changed

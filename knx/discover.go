@@ -37,24 +37,5 @@ func DiscoverOnInterface(ifi *net.Interface, multicastDiscoveryAddress string,
 		return nil, err
 	}
 
-	results = []*knxnet.SearchRes{}
-	timeout := time.After(searchTimeout)
-
-loop:
-	for {
-		select {
-		case msg := <-socket.Inbound():
-			searchRes, ok := msg.(*knxnet.SearchRes)
-			if !ok {
-				continue
-			}
-
-			results = append(results, searchRes)
-
-		case <-timeout:
-			break loop
-		}
-	}
-
-	return results, nil
+	return collect[*knxnet.SearchRes](socket.Inbound(), searchTimeout)
 }

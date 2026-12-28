@@ -47,26 +47,7 @@ func DiagnosticOnInterface(ifi *net.Interface, multicastDiscoveryAddress string,
 		return nil, err
 	}
 
-	results = []*knxnet.DiagnosticRes{}
-	timeout := time.After(searchTimeout)
-
-loop:
-	for {
-		select {
-		case msg := <-socket.Inbound():
-			diagnosticRes, ok := msg.(*knxnet.DiagnosticRes)
-			if !ok {
-				continue
-			}
-
-			results = append(results, diagnosticRes)
-
-		case <-timeout:
-			break loop
-		}
-	}
-
-	return results, nil
+	return collect[*knxnet.DiagnosticRes](socket.Inbound(), searchTimeout)
 }
 
 // newDiagnosticReq creates the request for the given socket. Devices respond to the address in the

@@ -79,8 +79,8 @@ func TestTunnelConn_requestConn(t *testing.T) {
 		}
 
 		err := conn.requestConn()
-		if err != errResponseTimeout {
-			t.Fatalf("Expected error %v, got %v", errResponseTimeout, err)
+		if err != ErrResponseTimeout {
+			t.Fatalf("Expected error %v, got %v", ErrResponseTimeout, err)
 		}
 	})
 
@@ -471,8 +471,8 @@ func TestTunnelConn_requestState(t *testing.T) {
 		conn := makeTunnelConn(client, config, 1)
 
 		_, err := conn.requestConnState(make(chan knxnet.ErrCode))
-		if err != errResponseTimeout {
-			t.Fatalf("Expected error %v, got %v", errResponseTimeout, err)
+		if err != ErrResponseTimeout {
+			t.Fatalf("Expected error %v, got %v", ErrResponseTimeout, err)
 		}
 	})
 
@@ -756,8 +756,8 @@ func TestTunnelConn_requestTunnel(t *testing.T) {
 		conn := makeTunnelConn(client, config, 1)
 
 		err := conn.requestTunnel(&cemi.UnsupportedMessage{})
-		if err != errResponseTimeout {
-			t.Fatalf("Expected %v, got %v", errResponseTimeout, err)
+		if err != ErrResponseTimeout {
+			t.Fatalf("Expected %v, got %v", ErrResponseTimeout, err)
 		}
 	})
 

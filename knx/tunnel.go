@@ -175,9 +175,8 @@ func checkTunnelConfig(config TunnelConfig) TunnelConfig {
 	return config
 }
 
-var (
-	errResponseTimeout = errors.New("response timeout reached")
-)
+// ErrResponseTimeout is returned if the gateway did not respond in time.
+var ErrResponseTimeout = errors.New("response timeout reached")
 
 func (conn *Tunnel) hostInfo() (knxnet.HostInfo, error) {
 	addr := conn.sock.LocalAddr()
@@ -232,7 +231,7 @@ func (conn *Tunnel) requestConn() (err error) {
 		select {
 		// Timeout reached.
 		case <-timeout:
-			return errResponseTimeout
+			return ErrResponseTimeout
 
 		// Resend timer triggered.
 		case <-ticker.C:
@@ -304,7 +303,7 @@ func (conn *Tunnel) requestConnState(
 		select {
 		// Reached timeout
 		case <-timeout:
-			return knxnet.ErrConnectionID, errResponseTimeout
+			return knxnet.ErrConnectionID, ErrResponseTimeout
 
 		// Resend timer fired.
 		case <-ticker.C:
@@ -384,7 +383,7 @@ func (conn *Tunnel) requestTunnel(data cemi.Message) error {
 		select {
 		// Timeout reached.
 		case <-timeout:
-			return errResponseTimeout
+			return ErrResponseTimeout
 
 		// Resend timer fired.
 		case <-ticker.C:

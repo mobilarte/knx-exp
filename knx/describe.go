@@ -10,6 +10,7 @@ import (
 )
 
 // DescribeTunnel describes a single KNXnet/IP server. Uses unicast UDP, address format is "ip:port".
+// It returns ErrResponseTimeout if the server does not respond in time.
 func DescribeTunnel(address string, searchTimeout time.Duration) (description *knxnet.DescriptionRes, retErr error) {
 	socket, err := knxnet.DialTunnelUDP(address)
 	if err != nil {
@@ -30,18 +31,5 @@ func DescribeTunnel(address string, searchTimeout time.Duration) (description *k
 		return nil, err
 	}
 
-	timeout := time.After(searchTimeout)
-
-	for {
-		select {
-		case msg := <-socket.Inbound():
-			descriptionRes, ok := msg.(*knxnet.DescriptionRes)
-			if ok {
-				return descriptionRes, nil
-			}
-
-		case <-timeout:
-			return nil, nil
-		}
-	}
+	return waitFor[*knxnet.DescriptionRes](socket.Inbound(), searchTimeout)
 }

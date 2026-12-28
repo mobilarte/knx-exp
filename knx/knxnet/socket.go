@@ -5,9 +5,13 @@ package knxnet
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"net"
+	"runtime"
+	"sync"
+	"syscall"
 	"time"
 
 	"github.com/mobilarte/knx-exp/knx/util"
@@ -22,10 +26,28 @@ type Socket interface {
 	LocalAddr() net.Addr
 }
 
-// TunnelSocket is a UDP socket for KNXnet/IP packet exchange.
+// Largest possible UDP datagram. On Windows, reading a datagram that exceeds the buffer is an error.
+const maxDatagramSize = 65535
+
+// closer tells the worker of a socket to terminate, even if nobody reads its inbound channel.
+type closer struct {
+	done chan struct{}
+	once sync.Once
+}
+
+func newCloser() *closer {
+	return &closer{done: make(chan struct{})}
+}
+
+func (c *closer) close() {
+	c.once.Do(func() { close(c.done) })
+}
+
+// TunnelSocket is a UDP or TCP socket for KNXnet/IP packet exchange.
 type TunnelSocket struct {
 	conn    net.Conn
 	inbound <-chan Service
+	closer  *closer
 }
 
 // DialTunnelUDP creates a new Socket which can used to exchange KNXnet/IP packets with a single
@@ -51,9 +73,11 @@ func DialTunnelUDP(address string) (*TunnelSocket, error) {
 	}
 
 	inbound := make(chan Service)
-	go serveUDPSocket(conn, addr, inbound)
+	closer := newCloser()
 
-	return &TunnelSocket{conn, inbound}, nil
+	go serveUDPSocket(conn, addr, inbound, closer.done)
+
+	return &TunnelSocket{conn, inbound, closer}, nil
 }
 
 // DialTunnelTCP creates a new Socket which can used to exchange KNXnet/IP packets with a single
@@ -79,9 +103,11 @@ func DialTunnelTCP(address string) (*TunnelSocket, error) {
 	}
 
 	inbound := make(chan Service)
-	go serveTCPSocket(conn, addr, inbound)
+	closer := newCloser()
 
-	return &TunnelSocket{conn, inbound}, nil
+	go serveTCPSocket(conn, addr, inbound, closer.done)
+
+	return &TunnelSocket{conn, inbound, closer}, nil
 }
 
 // Send transmits a KNXnet/IP packet.
@@ -102,6 +128,8 @@ func (sock *TunnelSocket) Inbound() <-chan Service {
 
 // Close shuts the socket down. This will indirectly terminate the associated workers.
 func (sock *TunnelSocket) Close() error {
+	sock.closer.close()
+
 	return sock.conn.Close()
 }
 
@@ -115,6 +143,7 @@ type RouterSocket struct {
 	conn    *net.UDPConn
 	addr    *net.UDPAddr
 	inbound <-chan Service
+	closer  *closer
 }
 
 // ListenRouter creates a new Socket which can be used to exchange KNXnet/IP packets with
@@ -164,9 +193,11 @@ func ListenRouterOnInterface(ifi *net.Interface, multicastAddress string,
 	_ = conn.SetDeadline(time.Time{})
 
 	inbound := make(chan Service)
-	go serveUDPSocket(conn, nil, inbound)
+	closer := newCloser()
 
-	return &RouterSocket{conn, addr, inbound}, nil
+	go serveUDPSocket(conn, nil, inbound, closer.done)
+
+	return &RouterSocket{conn, addr, inbound, closer}, nil
 }
 
 // Addr returns the multicast destination address.
@@ -192,6 +223,8 @@ func (sock *RouterSocket) Inbound() <-chan Service {
 
 // Close shuts the socket down. This will indirectly terminate the associated workers.
 func (sock *RouterSocket) Close() error {
+	sock.closer.close()
+
 	return sock.conn.Close()
 }
 
@@ -200,20 +233,62 @@ func (sock *RouterSocket) LocalAddr() net.Addr {
 	return sock.conn.LocalAddr()
 }
 
+// deliver passes the payload to the reader of the inbound channel. It returns false if the socket has
+// been closed before.
+func deliver(inbound chan<- Service, done <-chan struct{}, payload Service) bool {
+	select {
+	case inbound <- payload:
+		return true
+	case <-done:
+		return false
+	}
+}
+
+// isTransientError checks if reading from a UDP socket can continue. The system reports ICMP
+// messages, such as "port unreachable", as an error of a later operation. They only concern a
+// datagram that has been sent before, and the receiver may become available again.
+func isTransientError(err error) bool {
+	var errno syscall.Errno
+	if !errors.As(err, &errno) {
+		return false
+	}
+
+	if runtime.GOOS == "windows" {
+		const (
+			wsaENetReset  syscall.Errno = 10052
+			wsaEConnReset syscall.Errno = 10054
+		)
+
+		return errno == wsaENetReset || errno == wsaEConnReset
+	}
+
+	switch errno {
+	case syscall.ECONNREFUSED, syscall.ECONNRESET, syscall.EHOSTUNREACH, syscall.ENETUNREACH:
+		return true
+	default:
+		return false
+	}
+}
+
 // serveUDPSocket is the receiver worker for a UDP socket.
-func serveUDPSocket(conn *net.UDPConn, addr *net.UDPAddr, inbound chan<- Service) {
+func serveUDPSocket(conn *net.UDPConn, addr *net.UDPAddr, inbound chan<- Service, done <-chan struct{}) {
 	util.Log(conn, "Started worker")
 	defer util.Log(conn, "Worker exited")
 
 	// A closed inbound channel indicates to its readers that the worker has terminated.
 	defer close(inbound)
 
-	buffer := [1024]byte{}
+	buffer := make([]byte, maxDatagramSize)
 
 	for {
-		len, sender, err := conn.ReadFromUDP(buffer[:])
+		len, sender, err := conn.ReadFromUDP(buffer)
 		if err != nil {
 			util.Log(conn, "Error during ReadFromUDP: %v", err)
+
+			if isTransientError(err) {
+				continue
+			}
+
 			return
 		}
 
@@ -237,12 +312,14 @@ func serveUDPSocket(conn *net.UDPConn, addr *net.UDPAddr, inbound chan<- Service
 			continue
 		}
 
-		inbound <- payload
+		if !deliver(inbound, done, payload) {
+			return
+		}
 	}
 }
 
 // serveTCPSocket is the receiver worker for a TCP socket.
-func serveTCPSocket(conn *net.TCPConn, _ *net.TCPAddr, inbound chan<- Service) {
+func serveTCPSocket(conn *net.TCPConn, _ *net.TCPAddr, inbound chan<- Service, done <-chan struct{}) {
 	util.Log(conn, "Started worker")
 	defer util.Log(conn, "Worker exited")
 
@@ -292,6 +369,8 @@ func serveTCPSocket(conn *net.TCPConn, _ *net.TCPAddr, inbound chan<- Service) {
 			continue
 		}
 
-		inbound <- payload
+		if !deliver(inbound, done, payload) {
+			return
+		}
 	}
 }
