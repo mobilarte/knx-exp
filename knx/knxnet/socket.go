@@ -269,23 +269,24 @@ func serveTCPSocket(conn *net.TCPConn, _ *net.TCPAddr, inbound chan<- Service) {
 			return
 		}
 
+		// The total length includes the header. Anything shorter is malformed and there is no way
+		// to find the start of the next frame.
+		if int(totalLen) < len(header) {
+			util.Log(conn, "Invalid total length in header: %d", totalLen)
+			return
+		}
+
 		buffer := make([]byte, totalLen)
 
-		len, err := io.ReadFull(connBuffer, buffer)
+		_, err = io.ReadFull(connBuffer, buffer)
 		if err != nil {
 			util.Log(conn, "Error during ReadFull: %v", err)
 			return
 		}
 
-		// Discard empty frames
-		if len == 0 {
-			util.Log(conn, "Empty frame discarded")
-			continue
-		}
-
 		var payload Service
 
-		_, err = Unpack(buffer[:len], &payload)
+		_, err = Unpack(buffer, &payload)
 		if err != nil {
 			util.Log(conn, "Error during Unpack: %v", err)
 			continue
