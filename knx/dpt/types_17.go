@@ -8,6 +8,7 @@ import (
 )
 
 // DPT_17001 represents DPT 17.001 (G) / DPT_SceneNumber.
+// Valid values are 0 to 63. Higher values are sent as 63.
 type DPT_17001 uint8
 
 func (d DPT_17001) Pack() []byte {
@@ -25,13 +26,13 @@ func (d *DPT_17001) Unpack(data []byte) error {
 		return err
 	}
 
-	if value <= 63 {
-		*d = DPT_17001(value)
-		return nil
-	} else {
-		*d = DPT_17001(63)
-		return nil
+	*d = DPT_17001(value)
+
+	if !d.IsValid() {
+		return ErrOutOfRange
 	}
+
+	return nil
 }
 
 func (d DPT_17001) Unit() string {
@@ -42,6 +43,11 @@ func (d DPT_17001) IsValid() bool {
 	return d <= 0x3F
 }
 
+// String returns the scene number as [1..64], like DPT_18001 and ETS.
 func (d DPT_17001) String() string {
-	return fmt.Sprintf("%d", uint8(d))
+	if !d.IsValid() {
+		return "invalid payload"
+	}
+
+	return fmt.Sprintf("%d", uint8(d)+1)
 }

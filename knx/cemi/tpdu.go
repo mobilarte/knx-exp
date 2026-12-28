@@ -38,20 +38,24 @@ const (
 	Escape                 APCI = 15
 )
 
+// MaxDataLength is the maximum length of application data in an extended frame (03_06_03 EMI/IMI, p.
+// 75). The first byte shares its upper two bits with the command. Devices may support less.
+const MaxDataLength = 255
+
 // An AppData contains application data in a transport unit.
 type AppData struct {
 	Numbered  bool
 	SeqNumber uint8
 	Command   APCI
-	Data      []byte
+	Data      []byte // up to MaxDataLength bytes
 }
 
 // Size retrieves the packed size.
 func (app *AppData) Size() uint {
 	dataLength := uint(len(app.Data))
 
-	if dataLength > 255 {
-		dataLength = 255
+	if dataLength > MaxDataLength {
+		dataLength = MaxDataLength
 	} else if dataLength < 1 {
 		dataLength = 1
 	}
@@ -63,8 +67,8 @@ func (app *AppData) Size() uint {
 func (app *AppData) Pack(buffer []byte) {
 	dataLength := len(app.Data)
 
-	if dataLength > 255 {
-		dataLength = 255
+	if dataLength > MaxDataLength {
+		dataLength = MaxDataLength
 	} else if dataLength < 1 {
 		dataLength = 1
 	}

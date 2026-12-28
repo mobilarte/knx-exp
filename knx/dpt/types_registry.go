@@ -5,7 +5,11 @@
 package dpt
 
 import (
+	"cmp"
 	"reflect"
+	"slices"
+	"strconv"
+	"strings"
 )
 
 var dptTypes = map[string]Datapoint{
@@ -264,13 +268,29 @@ var dptTypes = map[string]Datapoint{
 	"251.600": new(DPT_251600),
 }
 
-// ListSupportedTypes returns the names of all known datapoint types (DPTs).
+// ListSupportedTypes returns the names of all known datapoint types (DPTs), sorted by main and
+// sub number.
 func ListSupportedTypes() []string {
 	keys := make([]string, 0, len(dptTypes))
 
 	for k := range dptTypes {
 		keys = append(keys, k)
 	}
+
+	number := func(name string) (main int, sub int) {
+		left, right, _ := strings.Cut(name, ".")
+		main, _ = strconv.Atoi(left)
+		sub, _ = strconv.Atoi(right)
+
+		return main, sub
+	}
+
+	slices.SortFunc(keys, func(a, b string) int {
+		mainA, subA := number(a)
+		mainB, subB := number(b)
+
+		return cmp.Or(cmp.Compare(mainA, mainB), cmp.Compare(subA, subB))
+	})
 
 	return keys
 }

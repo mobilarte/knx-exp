@@ -6,6 +6,7 @@ package dpt
 import "fmt"
 
 // DPT_3007 represents DPT 3.007 (FB) / DPT_Control_Dimming.
+// C is true to increase the brightness. StepCode 0 stops the movement.
 type DPT_3007 struct {
 	C        bool
 	StepCode uint8
@@ -37,19 +38,24 @@ func (d DPT_3007) Unit() string {
 	return ""
 }
 
-func (d *DPT_3007) IsValid() bool {
+func (d DPT_3007) IsValid() bool {
 	return d.StepCode < 8
 }
 
 func (d DPT_3007) String() string {
+	if d.StepCode == 0 {
+		return "Break"
+	}
+
 	if d.C {
 		return fmt.Sprintf("Increase by %d", d.StepCode)
-	} else {
-		return fmt.Sprintf("Decrease by %d", d.StepCode)
 	}
+
+	return fmt.Sprintf("Decrease by %d", d.StepCode)
 }
 
 // DPT_3008 represents DPT 3.008 (FB) / DPT_Control_Blinds.
+// C is true to move down. StepCode 0 stops the movement.
 type DPT_3008 struct {
 	C        bool
 	StepCode uint8
@@ -81,14 +87,18 @@ func (d DPT_3008) Unit() string {
 	return ""
 }
 
-func (d *DPT_3008) IsValid() bool {
+func (d DPT_3008) IsValid() bool {
 	return d.StepCode < 8
 }
 
 func (d DPT_3008) String() string {
-	if d.C {
-		return fmt.Sprintf("Increase by %d", d.StepCode)
-	} else {
-		return fmt.Sprintf("Decrease by %d", d.StepCode)
+	if d.StepCode == 0 {
+		return "Break"
 	}
+
+	if d.C {
+		return fmt.Sprintf("Down by %d", d.StepCode)
+	}
+
+	return fmt.Sprintf("Up by %d", d.StepCode)
 }

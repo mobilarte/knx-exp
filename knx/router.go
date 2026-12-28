@@ -97,8 +97,8 @@ func NewRouter(multicastAddress string, config RouterConfig) (*Router, error) {
 
 // Send transmits a packet. It blocks while a router indicates that it is busy.
 func (router *Router) Send(data cemi.Message) error {
-	if data == nil {
-		return errors.New("nil-pointers are not sendable")
+	if err := checkMessage(data); err != nil {
+		return err
 	}
 
 	return router.send(data, true)
@@ -246,6 +246,10 @@ func NewGroupRouter(multicastAddress string, config RouterConfig) (gr GroupRoute
 
 // Send a group communication.
 func (gr *GroupRouter) Send(event GroupEvent) error {
+	if err := checkGroupEvent(event); err != nil {
+		return err
+	}
+
 	return gr.Router.Send(&cemi.LDataInd{LData: buildGroupOutbound(event)})
 }
 

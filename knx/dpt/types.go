@@ -10,10 +10,13 @@ import (
 
 // A DatapointValue is a value of a datapoint.
 type DatapointValue interface {
-	// Pack the datapoint to a byte array.
+	// Pack the datapoint to a byte array. It cannot return an error: values that the datapoint type
+	// does not support are replaced by one that it does, or are sent as they are. If the type
+	// implements Validator, use IsValid to check the value before.
 	Pack() []byte
 
-	// Unpack a the datapoint value from a byte array.
+	// Unpack the datapoint value from a byte array. It returns an error if the value is out of range.
+	// Reserved codes of enumerations are accepted, use IsValid to recognize them.
 	Unpack(data []byte) error
 }
 
@@ -25,6 +28,13 @@ type DatapointMeta interface {
 
 	// fmt.Stringer provides a string representation of the datapoint.
 	fmt.Stringer
+}
+
+// Validator is implemented by datapoints that do not support every value of their Go type.
+type Validator interface {
+	// IsValid checks if the value is supported by the datapoint type, so that Pack does not change it
+	// beyond its resolution.
+	IsValid() bool
 }
 
 // Datapoint represents a datapoint with both its value and metadata.

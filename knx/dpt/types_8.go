@@ -243,7 +243,7 @@ func (d *DPT_8012) Unpack(data []byte) error {
 	return unpackV16(data, d)
 }
 
-func (d *DPT_8012) Unit() string {
+func (d DPT_8012) Unit() string {
 	return "m"
 }
 

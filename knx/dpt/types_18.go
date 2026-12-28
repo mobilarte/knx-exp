@@ -9,6 +9,7 @@ import (
 )
 
 // DPT_18001 represents DPT 18.001 (G) / DPT_SceneControl.
+// Valid values are 0 to 63 (activate) and 128 to 191 (learn). Other values are sent as 63.
 type DPT_18001 uint8
 
 func (d DPT_18001) Pack() []byte {

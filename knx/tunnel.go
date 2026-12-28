@@ -268,6 +268,10 @@ func (conn *Tunnel) Inbound() <-chan cemi.Message {
 // as ErrConnectionLost or ErrResponseTimeout, the message may have arrived nevertheless. The tunnel
 // does not repeat it after reconnecting.
 func (conn *Tunnel) Send(data cemi.Message) error {
+	if err := checkMessage(data); err != nil {
+		return err
+	}
+
 	return conn.requestTunnel(data)
 }
 
@@ -290,6 +294,10 @@ func NewGroupTunnel(gatewayAddr string, config TunnelConfig) (gt GroupTunnel, er
 
 // Send a group communication.
 func (gt *GroupTunnel) Send(event GroupEvent) error {
+	if err := checkGroupEvent(event); err != nil {
+		return err
+	}
+
 	return gt.Tunnel.Send(&cemi.LDataReq{LData: buildGroupOutbound(event)})
 }
 

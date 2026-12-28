@@ -11,6 +11,7 @@ import (
 
 // DPT_11001 represents DPT 11.001 (G) / DPT_Date.
 // Valid years are limited to 1990 - 2089 for the Year field.
+// An invalid date is sent as zeros, which Unpack accepts as 1990-01-01.
 type DPT_11001 struct {
 	Year  uint16
 	Month uint8

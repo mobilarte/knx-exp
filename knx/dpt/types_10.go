@@ -11,6 +11,7 @@ import (
 // DPT_10001 represents DPT 10.001 (G) / DPT_TimeOfDay.
 // Weekday is NOT a golang Weekday, but a KNX Day [0,...,7].
 // It may be 0, indicating "no day" was provided.
+// An invalid time is sent as 00:00:00 without a day.
 type DPT_10001 struct {
 	Weekday uint8
 	Hour    uint8

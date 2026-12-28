@@ -4,6 +4,9 @@
 package knx
 
 import (
+	"errors"
+	"fmt"
+
 	"github.com/mobilarte/knx-exp/knx/cemi"
 	"github.com/mobilarte/knx-exp/knx/util"
 )
@@ -89,6 +92,44 @@ func serveGroupInbound(inbound <-chan cemi.Message, outbound chan<- GroupEvent) 
 var defaultGroupLData = cemi.LData{
 	Control1: cemi.Control1NoRepeat | cemi.Control1NoSysBroadcast | cemi.Control1WantAck | cemi.Control1Prio(cemi.PrioLow),
 	Control2: cemi.Control2GroupAddr | cemi.Control2Hops(6),
+}
+
+// checkGroupEvent makes sure that the event can be sent.
+func checkGroupEvent(event GroupEvent) error {
+	if event.Command > GroupWrite {
+		return fmt.Errorf("invalid group command %d", uint8(event.Command))
+	}
+
+	return nil
+}
+
+// checkMessage makes sure that the message can be packed without a panic or losing data.
+func checkMessage(msg cemi.Message) error {
+	var data cemi.TransportUnit
+
+	switch msg := msg.(type) {
+	case nil:
+		return errors.New("nil-pointers are not sendable")
+	case *cemi.LDataReq:
+		data = msg.Data
+	case *cemi.LDataCon:
+		data = msg.Data
+	case *cemi.LDataInd:
+		data = msg.Data
+	default:
+		return nil
+	}
+
+	if data == nil {
+		return errors.New("message contains no transport unit")
+	}
+
+	if app, ok := data.(*cemi.AppData); ok && len(app.Data) > cemi.MaxDataLength {
+		return fmt.Errorf("application data of %d bytes exceeds the maximum of %d bytes",
+			len(app.Data), cemi.MaxDataLength)
+	}
+
+	return nil
 }
 
 // buildGroupOutbound constructs the L_Data core frame for group communication.

@@ -154,35 +154,31 @@ Sockets and discovery
 
 ## 4. Low: datapoint types and API
 
-- [ ] DPT 24.001 and 28.001 document truncation to 254 characters but do not
-  truncate [confirmed: 300 characters give 302 bytes]. For 28.001, do not cut
-  inside a UTF-8 sequence.
-- [ ] `IsValid()` of 16.001 and 24.001 counts UTF-8 bytes, not characters. 14
-  umlauts are reported as invalid for 16.001 [confirmed]. 24.001 also accepts
-  255, not 254.
-- [ ] DPT 19.001: `Unpack` without a date (NY and ND set) gives 1899-11-30
-  [confirmed]. The received weekday is discarded. `Pack` overwrites the caller's
-  `WD` and `SUTI`, so a public holiday cannot be expressed.
-- [ ] Invalid input is handled inconsistently: 17.001 silently turns it into scene
-  63, 10.001 and 11.001 pack zeros, 18.001 returns an error on `Unpack`. Choose
-  one rule. `Pack()` cannot return an error, so document `IsValid()` as the check.
-- [ ] 17.001 displays scenes as 0-63, 18.001 as 1-64. The specification recommends
-  1-64 for 18.001 (p. 49).
-- [ ] 3.007 and 3.008: step code 0 means "break"/stop, but `String()` prints
-  "Increase by 0" or "Decrease by 0". For 3.008, 0 and 1 mean up and down, not
-  decrease and increase (p. 30).
-- [x] 9.004: `Unit()` returned "lux", `String()` prints "lx". Both are "lx" now.
-- [ ] `DPT_8012.Unit` and `IsValid` of 3.007/3.008 have pointer receivers, unlike
-  the other types, so they are missing from the value's method set.
-- [ ] `IsValid()` exists only on some types and is in no interface. Consider an
-  optional `Validator` interface.
-- [ ] `ListSupportedTypes()` returns a random order. Sort it.
-- [ ] `GroupEvent.Command` is not checked when sending, and data over 255 bytes is
-  silently cut in `AppData.Pack`. Return errors from `Send`.
-- [ ] `cemi.LData` with `Data == nil` panics in `Size()` [by reading].
+Fixed on 2026-12-28, see `types_values_test.go` and `groups_check_test.go`.
 
-- [ ] 7.003 and 7.004 truncate to their resolution: 19 ms is sent as 10 ms. Values out
-  of range are not limited. Handle both like 8.003 (`roundV16`).
+- [x] DPT 24.001 and 28.001 documented truncation to 254 characters but did not truncate
+  [confirmed: 300 characters gave 302 bytes]. The limit is now 253 bytes, because the
+  first byte and the terminating zero also count. 28.001 is not cut inside a character.
+- [x] `IsValid()` of 16.001 and 24.001 counted UTF-8 bytes, not characters. 14 umlauts were
+  reported as invalid for 16.001 [confirmed].
+- [x] DPT 19.001: `Unpack` without a date gave 1899-11-30 [confirmed], the received weekday was
+  discarded, and a public holiday could not be sent. There are now the fields `DayOfWeek`
+  and `Holiday`.
+- [x] Invalid input was handled inconsistently. Rule: `Unpack` returns `ErrOutOfRange`, also for
+  17.001, but accepts reserved codes of enumerations. `Pack` cannot return an error, so
+  `IsValid()` is documented as the check.
+- [x] 17.001 displayed scenes as 0-63, 18.001 as 1-64 (recommended on p. 49). Both use 1-64.
+- [x] 3.007 and 3.008: step code 0 is displayed as "Break", and 3.008 as "Up" or "Down" (p. 30).
+- [x] 9.004: `Unit()` returned "lux", `String()` prints "lx". Both are "lx" now.
+- [x] `DPT_8012.Unit` and `IsValid` of 3.007/3.008 had pointer receivers, so they were missing
+  from the value's method set.
+- [x] There is now an optional interface `Validator` for `IsValid()`.
+- [x] `ListSupportedTypes()` returned a random order.
+- [x] `Send` returns an error for an unknown `GroupEvent.Command` and for data over 255 bytes.
+- [x] A message with `Data == nil` caused a panic. `Send` now returns an error.
+- [x] 7.003 and 7.004 truncated to their resolution, and values out of range were not limited.
+- [x] Check the maximum data length against 03_06_03 EMI/IMI v01.03.03. It is 255 bytes
+  (p. 75), including the first byte that is shared with the APCI.
 
 ## 5. Cleanup
 

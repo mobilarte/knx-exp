@@ -6,6 +6,7 @@ package dpt
 
 import (
 	"unicode"
+	"unicode/utf8"
 )
 
 // DPT_16000 represents DPT 16.000 (G) / DPT_String_ASCII.
@@ -57,7 +58,7 @@ func (d DPT_16000) IsValid() bool {
 		}
 	}
 
-	return len(d) <= 14
+	return utf8.RuneCountInString(string(d)) <= 14
 }
 
 func (d DPT_16000) String() string {
@@ -113,7 +114,7 @@ func (d DPT_16001) IsValid() bool {
 		}
 	}
 
-	return len(d) <= 14
+	return utf8.RuneCountInString(string(d)) <= 14
 }
 
 func (d DPT_16001) String() string {

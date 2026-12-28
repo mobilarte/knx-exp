@@ -4,34 +4,57 @@
 package dpt
 
 import (
+	"strings"
 	"time"
 )
 
 // DPT_19001 represents DPT 19.001 (G) / DPT_DateTime.
 // Setting the field SP24 = true will produce 24:00:00 as a time only.
 // Used to define time ranges 00:00:00 -> 24:00:00.
+//
+// Pack derives the day of week, the working day and the summer time from Date, unless they are set
+// otherwise. Unpack returns Date in UTC. The parts that are marked as not valid by NY, ND or NT are
+// replaced by those of 0000-01-01 00:00:00.
 type DPT_19001 struct {
 	Date time.Time
 	SP24 bool
-	F    bool
+	// F is set if the date or time is corrupted. Unpack then accepts values that are out of range.
+	F bool
+	// WD marks a working day. Pack also sends this for Monday to Friday, unless Holiday is set.
 	WD   bool
 	NWD  bool
 	NY   bool
 	ND   bool
 	NDOW bool
 	NT   bool
+	// SUTI marks summer time. Pack also sends this if Date is in daylight saving time.
 	SUTI bool
 	CLQ  bool
 	SRC  bool
+	// Holiday marks a day from Monday to Friday that is not a working day.
+	Holiday bool
+	// DayOfWeek ranges from 1 (Monday) to 7 (Sunday). If it is 0, Pack derives it from Date. Unpack
+	// returns 0 if the day is not given or any day is meant.
+	DayOfWeek uint8
+}
+
+// isoWeekday returns 1 for Monday to 7 for Sunday.
+func isoWeekday(date time.Time) uint8 {
+	if day := uint8(date.Weekday()); day != 0 {
+		return day
+	}
+
+	return 7
 }
 
 func (d DPT_19001) Pack() []byte {
 	var buf = make([]byte, 9)
 
 	if d.SP24 {
+		// The date is not sent.
+		d.NY, d.ND, d.NDOW = true, true, true
 		d.WD = false
-		weekday := uint8(0)
-		buf[4] = weekday<<5 | uint8(24)
+		buf[4] = 24
 	} else {
 		year := d.Date.Year()
 		if year < 1900 || year > 2155 {
@@ -39,26 +62,15 @@ func (d DPT_19001) Pack() []byte {
 		}
 
 		buf[1] = uint8(year - 1900)
+		buf[2] = uint8(d.Date.Month())
+		buf[3] = uint8(d.Date.Day())
 
-		month := d.Date.Month()
-		buf[2] = uint8(month & 0xF)
+		weekday := d.weekday()
+		d.WD = !d.Holiday && (d.WD || (weekday >= 1 && weekday <= 5))
 
-		day := d.Date.Day()
-		buf[3] = uint8(day & 0x1F)
-
-		weekday := uint8(d.Date.Weekday())
-		if weekday == 0 {
-			weekday = 7
-		}
-
-		d.WD = (weekday <= 5)
-		hour := uint8(d.Date.Hour())
-		buf[4] = (weekday << 5) | hour
-		minutes := uint8(d.Date.Minute())
-		buf[5] = minutes & 0x3F
-
-		seconds := uint8(d.Date.Second())
-		buf[6] = seconds & 0x3F
+		buf[4] = weekday<<5 | uint8(d.Date.Hour())
+		buf[5] = uint8(d.Date.Minute())
+		buf[6] = uint8(d.Date.Second())
 	}
 
 	if d.F {
@@ -89,8 +101,7 @@ func (d DPT_19001) Pack() []byte {
 		buf[7] |= 0x02
 	}
 
-	d.SUTI = d.Date.IsDST()
-	if d.SUTI {
+	if d.SUTI || d.Date.IsDST() {
 		buf[7] |= 0x01
 	}
 
@@ -110,41 +121,65 @@ func (d *DPT_19001) Unpack(data []byte) error {
 		return ErrInvalidLength
 	}
 
-	year := int(data[1]) + 1900
-
-	month := time.Month(data[2] & 0xF)
-	day := int(data[3] & 0x1F)
-
-	// dayOfWeek is unused because we are relying on go to get correct weekday
-	// dayOfWeek := uint8(data[4] >> 5)
-
-	hour := int(data[4] & 0x1F)
-	minutes := int(data[5] & 0x3F)
-	seconds := int(data[6] & 0x3F)
-
-	if hour == 24 {
-		if minutes == 0 && seconds == 0 {
-			d.SP24 = true
-		} else {
-			return ErrOutOfRange
-		}
-	} else {
-		d.SP24 = false
+	value := DPT_19001{
+		F:    data[7]&0x80 != 0,
+		WD:   data[7]&0x40 != 0,
+		NWD:  data[7]&0x20 != 0,
+		NY:   data[7]&0x10 != 0,
+		ND:   data[7]&0x08 != 0,
+		NDOW: data[7]&0x04 != 0,
+		NT:   data[7]&0x02 != 0,
+		SUTI: data[7]&0x01 != 0,
+		CLQ:  data[8]&0x80 != 0,
+		SRC:  data[8]&0x40 != 0,
 	}
 
-	d.Date = time.Date(year, month, day, hour, minutes, seconds, 0, time.UTC)
+	// Like in the package time, a missing year is 0, which is a leap year.
+	year, month, day := 0, 1, 1
+	if !value.NY {
+		year = int(data[1]) + 1900
+	}
 
-	d.F = (data[7]&0x80 == 0x80)
-	d.WD = (data[7]&0x40 == 0x40)
-	d.NWD = (data[7]&0x20 == 0x20)
-	d.NY = (data[7]&0x10 == 0x10)
-	d.ND = (data[7]&0x8 == 0x8)
-	d.NDOW = (data[7]&0x4 == 0x4)
-	d.NT = (data[7]&0x2 == 0x2)
-	d.SUTI = (data[7]&0x1 == 0x1)
+	if !value.ND {
+		m, d := int(data[2]&0xF), int(data[3]&0x1F)
 
-	d.CLQ = (data[8]&0x80 == 0x80)
-	d.SRC = (data[8]&0x40 == 0x40)
+		// The package time would silently change an invalid date.
+		date := time.Date(year, time.Month(m), d, 0, 0, 0, 0, time.UTC)
+		if int(date.Month()) == m && date.Day() == d {
+			month, day = m, d
+		} else if !value.F {
+			return ErrOutOfRange
+		}
+	}
+
+	hour, minutes, seconds := 0, 0, 0
+
+	if !value.NT {
+		h, m, s := int(data[4]&0x1F), int(data[5]&0x3F), int(data[6]&0x3F)
+
+		switch {
+		case h == 24 && m == 0 && s == 0:
+			value.SP24 = true
+			hour = h
+		case h <= 23 && m <= 59 && s <= 59:
+			hour, minutes, seconds = h, m, s
+		case !value.F || h == 24:
+			// Messages with hour 24 and other minutes or seconds have to be ignored.
+			return ErrOutOfRange
+		}
+	}
+
+	value.Date = time.Date(year, time.Month(month), day, hour, minutes, seconds, 0, time.UTC)
+
+	if !value.NDOW {
+		value.DayOfWeek = data[4] >> 5
+	}
+
+	// Pack has to be told if the message says otherwise.
+	weekday := value.weekday()
+	value.Holiday = !value.NWD && !value.WD && weekday >= 1 && weekday <= 5
+
+	*d = value
 
 	return nil
 }
@@ -153,18 +188,52 @@ func (d DPT_19001) Unit() string {
 	return ""
 }
 
+// IsValid checks the year and the day of week. The former must be from 1900 to 2155.
+func (d DPT_19001) IsValid() bool {
+	year := d.Date.Year()
+
+	return d.DayOfWeek <= 7 && (d.SP24 || d.NY || (year >= 1900 && year <= 2155))
+}
+
+// String returns the valid parts of the date and time. The day of week is only included if there is no
+// date.
 func (d DPT_19001) String() string {
 	if d.SP24 {
 		return "24:00:00"
 	}
 
-	if d.NT {
-		return d.Date.Format("2006/01/02")
+	var parts []string
+
+	switch {
+	case !d.NY && !d.ND:
+		parts = append(parts, d.Date.Format("2006/01/02"))
+	case !d.ND:
+		parts = append(parts, d.Date.Format("01/02"))
+	case !d.NY:
+		parts = append(parts, d.Date.Format("2006"))
 	}
 
-	if d.NY && d.ND && d.NDOW {
-		return d.Date.Format("15:04:05")
+	if day := d.weekday(); d.ND && !d.NDOW && day != 0 {
+		parts = append(parts, time.Weekday(day%7).String())
 	}
 
-	return d.Date.Format("2006/01/02 15:04:05")
+	if !d.NT {
+		parts = append(parts, d.Date.Format("15:04:05"))
+	}
+
+	return strings.Join(parts, " ")
+}
+
+// weekday returns the day of week to be sent, or 0 if it is unknown.
+func (d DPT_19001) weekday() uint8 {
+	if d.DayOfWeek != 0 {
+		return d.DayOfWeek & 0x7
+	}
+
+	// Without a date, there is nothing to derive the day from.
+	if d.Date.Year() < 1900 {
+		return 0
+	}
+
+	return isoWeekday(d.Date)
 }

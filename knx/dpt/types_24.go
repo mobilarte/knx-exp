@@ -5,17 +5,21 @@ package dpt
 
 import (
 	"unicode"
+	"unicode/utf8"
 )
+
+// Maximum number of bytes of a string with variable length. The application data of a frame is limited
+// to 255 bytes, including the first byte, which is shared with the APCI, and the terminating zero.
+const maxVarStringLength = 253
 
 // DPT_24001 represents DPT 24.001 (G) / DPT_VarString_8859_1.
 // Non-ISO-8859-1 chars will be replaced with a space = 0x20.
-// String longer than 254 chars will be truncated.
-// KNX needs 1 byte for length.
+// A string longer than 253 chars will be silently truncated.
 type DPT_24001 string
 
 func (d DPT_24001) Pack() []byte {
 	r := []rune(d)
-	length := len(r)
+	length := min(len(r), maxVarStringLength)
 
 	var buffer = make([]byte, length+2)
 
@@ -63,8 +67,8 @@ func (d DPT_24001) IsValid() bool {
 			return false
 		}
 	}
-	// Payload larger than that will be truncated
-	return len(d) <= 255
+
+	return utf8.RuneCountInString(string(d)) <= maxVarStringLength
 }
 
 func (d DPT_24001) String() string {

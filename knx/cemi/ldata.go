@@ -12,7 +12,7 @@ type LData struct {
 	Control2    ControlField2
 	Source      IndividualAddr
 	Destination uint16
-	Data        TransportUnit
+	Data        TransportUnit // must not be nil when packing
 }
 
 // Unpack initializes the structure by parsing the given data.

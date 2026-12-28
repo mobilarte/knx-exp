@@ -19,7 +19,13 @@ func TestDPT_17001(t *testing.T) {
 		src = DPT_17001(value)
 		buf = src.Pack()
 
-		err := dst.Unpack(buf)
+		// Invalid values are not changed silently.
+		err := dst.Unpack([]byte{0, value})
+		if (err == nil) != (value <= 63) {
+			t.Errorf("Unpack of %d returned %v", value, err)
+		}
+
+		err = dst.Unpack(buf)
 		if err != nil {
 			t.Errorf("Unpacking error")
 		}

@@ -3,11 +3,24 @@
 
 package dpt
 
+import "unicode/utf8"
+
 // DPT_28001 represents DPT 28.001 (G) / DPT_UTF-8.
-// String longer than 254 chars will be truncated.
+// A string longer than 253 bytes will be silently truncated, but not inside of a character.
 type DPT_28001 string
 
 func (d DPT_28001) Pack() []byte {
+	if len(d) > maxVarStringLength {
+		end := maxVarStringLength
+
+		// Go back to the start of the character. If there is none, this is not UTF-8.
+		for end > maxVarStringLength-utf8.UTFMax && !utf8.RuneStart(d[end]) {
+			end--
+		}
+
+		d = d[:end]
+	}
+
 	// len(d) gives us the number of bytes in d
 	var buf = make([]byte, 1, len(d)+2)
 
@@ -36,6 +49,10 @@ func (d *DPT_28001) Unpack(data []byte) error {
 
 func (d DPT_28001) Unit() string {
 	return ""
+}
+
+func (d DPT_28001) IsValid() bool {
+	return len(d) <= maxVarStringLength && utf8.ValidString(string(d))
 }
 
 func (d DPT_28001) String() string {

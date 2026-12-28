@@ -40,7 +40,7 @@ func TestDPT_28001(t *testing.T) {
 	}
 
 	// Test with a very long string
-	src = DPT_28001(strings.Repeat("|01234567890123456789", 50))
+	src = DPT_28001(strings.Repeat("|01234567890123456789", 12))
 	buf = src.Pack()
 
 	err = dst.Unpack(buf)

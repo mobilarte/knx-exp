@@ -190,6 +190,15 @@ func unpackV16[T ~int16](data []byte, i *T) error {
 	return nil
 }
 
+// roundU16 returns the closest value in the range of U16. NaN results in 0.
+func roundU16(f float64) uint16 {
+	if math.IsNaN(f) {
+		return 0
+	}
+
+	return uint16(min(max(math.Round(f), 0), math.MaxUint16))
+}
+
 // roundV16 returns the closest value in the range of V16. NaN results in 0.
 func roundV16(f float64) int16 {
 	if math.IsNaN(f) {

@@ -53,6 +53,19 @@ packets could crash or block a program using v1.0.0.
 - **DPT 7.003 and 7.004 are packed differently.** The value is in milliseconds, as
   `Unit()` and `Unpack` already assumed. `DPT_7003(10).Pack()` now sends 1 instead
   of 1000. `IsValid()` accepts up to 655350 ms and 6553500 ms.
+- **DPT 7.003 and 7.004 are rounded and limited to their range.** 19 ms is sent as 20 ms
+  instead of 10 ms. Values out of range were sent as arbitrary numbers.
+- **DPT 17.001 is displayed as 1 to 64**, like 18.001. The value itself is still 0 to 63.
+  `Unpack` returns `ErrOutOfRange` for higher values instead of changing them to 63.
+- **DPT 3.007 and 3.008 have new texts.** Step code 0 is "Break", and 3.008 uses "Up by" and
+  "Down by" instead of "Decrease by" and "Increase by".
+- **DPT 19.001 is stricter.** `Unpack` returns `ErrOutOfRange` for an invalid date or time, unless
+  the fault flag is set. Parts that are marked as not valid are replaced by those of
+  0000-01-01 00:00:00, and `String()` leaves them out.
+- **DPT 24.001 and 28.001 are limited to 253 bytes.** Longer texts are cut. Before, the end of the
+  frame including the terminating zero was lost.
+- **`Send` returns an error** for an unknown `GroupEvent.Command`, for more than 255 bytes of
+  data, and for messages without data. Before, the message was changed or the program crashed.
 - **DPT 8.003 and 8.004 are now in milliseconds**, as `Unit()` already said. They
   were converted as if the value were in seconds. `DPT_8003(10).Pack()` now sends 1
   instead of 1000. If your code uses seconds, multiply by 1000. `String()` no longer
@@ -128,6 +141,12 @@ packets could crash or block a program using v1.0.0.
 
 - Tiny negative DPT 9.x values, such as the result of `0.3-0.1-0.2`, were sent as
   -20.48. They are now sent as 0.
+- DPT 19.001 without a date was unpacked as 1899-11-30.
+- DPT 19.001 with `SP24` was sent with a date of zeros that was marked as valid.
+- `IsValid()` of DPT 16.001 and 24.001 rejected valid texts with umlauts, because it counted bytes.
+- `Unit()` of DPT 8.012 and `IsValid()` of DPT 3.007 and 3.008 can be used with values, not only
+  with pointers.
+- `dpt.ListSupportedTypes` returns a sorted list.
 - NaN is sent as `0x7FFF` ("invalid data") for DPT 8.010 and 9.x.
 - DPT 9.x accepts `0xFFFF`, which is -327.68 and not invalid data.
 - DPT 9.009 (air flow) supports negative values. They were sent as 0 and rejected
@@ -150,6 +169,10 @@ packets could crash or block a program using v1.0.0.
 
 ### Added
 
+- `DPT_19001.DayOfWeek` contains the received day. `DPT_19001.Holiday` marks a day from Monday to
+  Friday that is not a working day. If you create the struct without field names, add them.
+- The interface `dpt.Validator`, and `IsValid()` for DPT 19.001 and 28.001.
+- `cemi.MaxDataLength`.
 - `TunnelConfig.ReconnectTimeout`, see above. A negative value disables the limit.
 - `TunnelSocket.SendTo` and `TunnelSocket.RemoteAddr`.
 - `ErrResponseTimeout` and `ErrConnectionLost` are exported.

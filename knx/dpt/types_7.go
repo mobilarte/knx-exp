@@ -46,10 +46,11 @@ func (d DPT_7002) String() string {
 }
 
 // DPT_7003 represents DPT 7.003 (G) / DPT_TimePeriod10MSec.
+// The value is in milliseconds, with a resolution of 10 ms.
 type DPT_7003 float32
 
 func (d DPT_7003) Pack() []byte {
-	return packU16(uint16(d / 10))
+	return packU16(roundU16(float64(d) / 10))
 }
 
 func (d *DPT_7003) Unpack(data []byte) error {
@@ -77,10 +78,11 @@ func (d DPT_7003) IsValid() bool {
 }
 
 // DPT_7004 represents DPT 7.004 (G) / DPT_TimePeriod100MSec.
+// The value is in milliseconds, with a resolution of 100 ms.
 type DPT_7004 float32
 
 func (d DPT_7004) Pack() []byte {
-	return packU16(uint16(d / 100))
+	return packU16(roundU16(float64(d) / 100))
 }
 
 func (d *DPT_7004) Unpack(data []byte) error {
