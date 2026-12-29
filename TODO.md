@@ -220,20 +220,17 @@ Fixed on 2026-12-28, see `types_values_test.go` and `groups_check_test.go`.
 
 ## 7. Project and documentation
 
-- [ ] `README.md` says Go 1.18 is enough, but `go.mod` requires 1.27.0. Correct the
-  README, or lower `go.mod` (the code needs at least 1.24 for `strings.SplitSeq`).
-- [ ] CI uses only `stable`. If older Go versions are to be supported, test the
-  minimum as well.
-- [ ] Add `govulncheck` to CI.
+- [x] `README.md` said Go 1.18 is enough. It now requires 1.27.0, like `go.mod`.
+- [x] CI uses only `stable`. This is intended, as older Go versions are not supported.
+- [x] Add `govulncheck` to CI. It also runs twice a month with the schedule.
 - [ ] CI runs twice for pull requests from branches in this repository (`push` on
   all branches plus `pull_request`).
-- [ ] Commit the pending `golang.org/x/*` updates; tests pass with them.
-- [ ] Decide on `knx/secure/`. It is untracked and holds only two links. The other local
-  files and `docs/` are in `.gitignore`.
+- [x] Commit the pending `golang.org/x/*` updates; tests pass with them.
+- [x] Decide on `knx/secure/`. It has been removed.
 - [ ] `EXAMPLES.md` describes `knxbridge`, which is not in this repository.
 - [x] Rewrite `CHANGELOG.md`.
 - [ ] Tag a new release once sections 1 and 2 are fixed (the only tag is `v1.0.0`).
-- [ ] State in the README that KNX IP Secure and Data Secure are not supported and
+- [x] State in the README that KNX IP Secure and Data Secure are not supported and
   traffic is unencrypted.
 
 ## Suggested order

@@ -21,5 +21,11 @@ The package structure is the same as in the original repository.
  **knx/dpt**       | Datapoint types
  **knx/cemi**      | cEMI-encoded frames
 
-Because **Type Parameters** are used in `knx/dpt/formats.go`, it will not run
-with a version prior to Go 1.18.0.
+## Security
+
+KNX Secure (KNX IP Secure and KNX Data Secure) is not yet supported. All traffic is unencrypted
+and not authenticated, so only use this library in networks you trust.
+
+## Requirements
+
+Go 1.27.0 or later is required. Older versions are not supported.

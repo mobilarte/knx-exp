@@ -10,7 +10,7 @@ packets could crash or block a program using v1.0.0.
 
 ### Check before upgrading
 
-- **Go 1.27 is required** (before: 1.26).
+- **Go 1.27.0 is required** (before: 1.26). Older versions are not supported.
 - **Slow readers now lose messages.** Tunnels and routers queue up to 64 incoming
   messages, and group clients another 64 events. When a queue is full, new
   messages are dropped and logged, see `util.SetLogger`. Before, nothing was
@@ -187,6 +187,7 @@ packets could crash or block a program using v1.0.0.
 - `knxnet` no longer prints to standard output.
 - Updated `golang.org/x/net` to 0.65.0, `golang.org/x/text` to 0.45.0 and
   `golang.org/x/sys` to 0.51.0.
+- The checks on GitHub include `govulncheck`.
 - Updated the GitHub actions and pinned `golangci-lint` to 2.14.0.
 
 ## v1.0.0 (2026-03-12)
