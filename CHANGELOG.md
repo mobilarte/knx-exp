@@ -13,7 +13,7 @@ packets could crash or block a program using v1.0.0.
 - **Go 1.27 is required** (before: 1.26).
 - **Slow readers now lose messages.** Tunnels and routers queue up to 64 incoming
   messages, and group clients another 64 events. When a queue is full, new
-  messages are dropped and logged through `util.Logger`. Before, nothing was
+  messages are dropped and logged, see `util.SetLogger`. Before, nothing was
   dropped, but goroutines piled up without limit and the order was not guaranteed.
   Read from `Inbound()` continuously.
 - **Routers no longer resend messages after `RoutingLost`.** The indication does not
@@ -89,6 +89,8 @@ packets could crash or block a program using v1.0.0.
   yourself. It is only sent if at least one field is set.
 - **Packets with a wrong length are rejected.** `knxnet.Unpack` returns the new
   `ErrPacketLength` if the length in the header does not match the data.
+- **`util.Logger` is replaced by `util.SetLogger`.** The variable could not be changed safely while
+  a connection was open. Write `util.SetLogger(logger)` instead of `util.Logger = logger`.
 
 ### Fixed: malformed packets
 

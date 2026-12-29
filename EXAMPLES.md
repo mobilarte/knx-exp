@@ -25,7 +25,8 @@ import (
 func main() {
 	// Setup logger for auxiliary logging. This enables us to see log messages from internal
 	// routines.
-	util.Logger = log.New(os.Stdout, "", log.LstdFlags)
+	logger := log.New(os.Stdout, "", log.LstdFlags)
+	util.SetLogger(logger)
 
 	// Connect to the gateway.
 	client, err := knx.NewGroupTunnel("10.0.0.7:3671", knx.DefaultTunnelConfig)
@@ -55,7 +56,7 @@ func main() {
 			continue
 		}
 
-		util.Logger.Printf("%+v: %v", msg, temp)
+		logger.Printf("%+v: %v", msg, temp)
 	}
 }
 ```
@@ -115,14 +116,15 @@ import (
 func main() {
 	// Setup logger for auxiliary logging. This enables us to 
     // see log messages from internal routines.
-	util.Logger = log.New(os.Stdout, "", log.LstdFlags)
+	logger := log.New(os.Stdout, "", log.LstdFlags)
+	util.SetLogger(logger)
 
 	servers, err := knx.Discover("224.0.23.12:3671", time.Millisecond*750)
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	util.Logger.Printf("%# v", pretty.Formatter(servers))
+	logger.Printf("%# v", pretty.Formatter(servers))
 }
 ```
 
@@ -145,7 +147,8 @@ import (
 )
 
 func main() {
-	util.Logger = log.New(os.Stdout, "", log.LstdFlags)
+	logger := log.New(os.Stdout, "", log.LstdFlags)
+	util.SetLogger(logger)
 
 	// Describe KNXnet/IP server at given address and default port
 	servers, err := knx.DescribeTunnel("192.168.1.254:3671", time.Millisecond*750)
@@ -153,6 +156,6 @@ func main() {
 		log.Fatal(err)
 	}
 
-	util.Logger.Printf("%# v", pretty.Formatter(servers))
+	logger.Printf("%# v", pretty.Formatter(servers))
 }
 ```

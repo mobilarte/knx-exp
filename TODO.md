@@ -194,8 +194,8 @@ Fixed on 2026-12-28, see `types_values_test.go` and `groups_check_test.go`.
 - [ ] Resolve the length checks marked TODO in `knxnet/router.go`. `RoutingLost` has
   length 4. For `RoutingBusy`, accept 4 and 6: the frame has 6 bytes, but the example in
   03_08_05 (p. 19) says 4.
-- [ ] `util.Logger` is an unsynchronised global. Document that it must be set
-  before any connection is opened, or make it safe to change.
+- [x] `util.Logger` was an unsynchronised global. It is replaced by `util.SetLogger`, which can
+  be called at any time. Fixed on 2026-12-29.
 - [ ] Fix comments with the wrong number: `DPT_8006`
   (8.005), `DPT_12101` and `DPT_12102` (12.100).
 
