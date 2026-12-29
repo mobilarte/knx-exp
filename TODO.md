@@ -229,7 +229,7 @@ Fixed on 2026-12-28, see `types_values_test.go` and `groups_check_test.go`.
 - [x] Decide on `knx/secure/`. It has been removed.
 - [ ] `EXAMPLES.md` describes `knxbridge`, which is not in this repository.
 - [x] Rewrite `CHANGELOG.md`.
-- [ ] Tag a new release once sections 1 and 2 are fixed (the only tag is `v1.0.0`).
+- [x] Tag a new release: v1.1.0.
 - [x] State in the README that KNX IP Secure and Data Secure are not supported and
   traffic is unencrypted.
 

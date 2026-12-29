@@ -3,10 +3,10 @@
 Notable changes to `knx-exp`, newest first. Versions follow the Git tags. Open
 issues are listed in [TODO.md](TODO.md).
 
-## Unreleased
+## v1.1.0 (2026-12-29)
 
-Changes since v1.0.0, as of 2026-12-28. Upgrading is recommended: malformed
-packets could crash or block a program using v1.0.0.
+Upgrading from v1.0.0 is recommended: malformed packets could crash or block a
+program using it. Some changes can break existing code, see the next section.
 
 ### Check before upgrading
 
