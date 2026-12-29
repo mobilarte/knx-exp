@@ -4,7 +4,7 @@ import (
 	"fmt"
 )
 
-// DPT_242600 represents DPT 242.600 (DPT_Colour_xyY)
+// DPT_242600 represents DPT 242.600 (FB) / DPT_Colour_xyY.
 // Colour xyY - x: 0-1 (= 0 - 65535) y: 0-1 (= 0 - 65535)
 // U16 U16 U8 r6B2
 type DPT_242600 struct {

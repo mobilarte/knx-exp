@@ -121,7 +121,7 @@ func (d DPT_13013) String() string {
 	return fmt.Sprintf("%d kWh", int32(d))
 }
 
-// DPT_13014 represents DPT 13.014 (G) / DPT_Apparent_Energy_kVAh.
+// DPT_13014 represents DPT 13.014 (G) / DPT_ApparentEnergy_kVAh.
 type DPT_13014 int32
 
 func (d DPT_13014) Pack() []byte {
@@ -197,7 +197,7 @@ func (d DPT_13100) String() string {
 	return fmt.Sprintf("%d s", int32(d))
 }
 
-// DPT_131200 represents DPT 13.1200 (G) / DPT_DeltaVolumeLiquid_Litre.
+// DPT_131200 represents DPT 13.1200 / DPT_DeltaVolumeLiquid_Litre.
 type DPT_131200 int32
 
 func (d DPT_131200) Pack() []byte {
@@ -216,7 +216,7 @@ func (d DPT_131200) String() string {
 	return fmt.Sprintf("%d litre", int32(d))
 }
 
-// DPT_131201 represents DPT 13.1200 (G) / DPT_DeltaVolume_m3.
+// DPT_131201 represents DPT 13.1201 / DPT_DeltaVolume_m3.
 type DPT_131201 int32
 
 func (d DPT_131201) Pack() []byte {

@@ -133,7 +133,7 @@ func (d DPT_8005) String() string {
 	return fmt.Sprintf("%d s", d)
 }
 
-// DPT_8006 represents DPT 8.005 (G) / DPT_DeltaTimeMin.
+// DPT_8006 represents DPT 8.006 (G) / DPT_DeltaTimeMin.
 type DPT_8006 int16
 
 func (d DPT_8006) Pack() []byte {
@@ -152,7 +152,7 @@ func (d DPT_8006) String() string {
 	return fmt.Sprintf("%d min", d)
 }
 
-// DPT_8007 represents DPT 8.007 (G) / DPT_DeltaTimeHour.
+// DPT_8007 represents DPT 8.007 (G) / DPT_DeltaTimeHrs.
 type DPT_8007 int16
 
 func (d DPT_8007) Pack() []byte {
@@ -213,7 +213,7 @@ func (d DPT_8010) String() string {
 	return fmt.Sprintf("%.2f %%", d)
 }
 
-// DPT_8011 represents DPT 8.011 (FB) / DPT_Rotation_Angle.
+// DPT_8011 represents DPT 8.011 (FB SAB) / DPT_Rotation_Angle.
 type DPT_8011 int16
 
 func (d DPT_8011) Pack() []byte {

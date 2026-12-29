@@ -196,8 +196,8 @@ Fixed on 2026-12-28, see `types_values_test.go` and `groups_check_test.go`.
   03_08_05 (p. 19) says 4.
 - [x] `util.Logger` was an unsynchronised global. It is replaced by `util.SetLogger`, which can
   be called at any time. Fixed on 2026-12-29.
-- [ ] Fix comments with the wrong number: `DPT_8006`
-  (8.005), `DPT_12101` and `DPT_12102` (12.100).
+- [x] Fix comments with the wrong number, such as `DPT_8006` (8.005). The number, name and use of
+  all 204 datapoint types were compared with 03_07_02 v02.02.01. Fixed on 2026-12-29.
 
 ## 6. Tests
 

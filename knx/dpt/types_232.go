@@ -5,7 +5,7 @@ import (
 )
 
 // DPT_232600 represents DPT 232.600 (G) / DPT_Colour_RGB.
-// Colour RGB - RGB value 4x(0..100%) / U8 U8 U8
+// Colour RGB - RGB value 3x(0..100%) / U8 U8 U8
 type DPT_232600 struct {
 	Red   uint8
 	Green uint8

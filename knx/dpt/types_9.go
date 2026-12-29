@@ -646,7 +646,7 @@ func (d DPT_9025) String() string {
 	return fmt.Sprintf("%.2f l/h", float64(d))
 }
 
-// DPT_9026 represents DPT 9.026 (G)/ DPT_Rain_Amount.
+// DPT_9026 represents DPT 9.026 (G) / DPT_Rain_Amount.
 type DPT_9026 float64
 
 func (d DPT_9026) Pack() []byte {
@@ -799,7 +799,7 @@ func (d DPT_9029) String() string {
 	return fmt.Sprintf("%.2f g/m³", float64(d))
 }
 
-// DPT_9030 represents DPT 9.030 (G) / DPT_Concentration_μgm3.
+// DPT_9030 represents DPT 9.030 / DPT_Concentration_µgm3.
 type DPT_9030 float64
 
 func (d DPT_9030) Pack() []byte {

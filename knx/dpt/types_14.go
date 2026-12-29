@@ -30,7 +30,7 @@ func (d DPT_14000) String() string {
 	return fmt.Sprintf("%.2f m/s²", float32(d))
 }
 
-// DPT_14001 represents DPT 14.001 / DPT_Value_Acceleration_Angular.
+// DPT_14001 represents DPT 14.001 (G) / DPT_Value_Acceleration_Angular.
 type DPT_14001 float32
 
 func (d DPT_14001) Pack() []byte {
@@ -53,7 +53,7 @@ func (d DPT_14001) String() string {
 	return fmt.Sprintf("%.2f rad/s²", float32(d))
 }
 
-// DPT_14002 represents DPT 14.002 (G) / DPT_Value_ActivationEnergy.
+// DPT_14002 represents DPT 14.002 (G) / DPT_Value_Activation_Energy.
 type DPT_14002 float32
 
 func (d DPT_14002) Pack() []byte {
@@ -467,7 +467,7 @@ func (d DPT_14019) String() string {
 	return fmt.Sprintf("%.2f A", float32(d))
 }
 
-// DPT_14020 represents DPT 14.020 (G) / DPT_Electric_CurrentDensity.
+// DPT_14020 represents DPT 14.020 (G) / DPT_Value_Electric_CurrentDensity.
 type DPT_14020 float32
 
 func (d DPT_14020) Pack() []byte {
@@ -789,7 +789,7 @@ func (d DPT_14033) String() string {
 	return fmt.Sprintf("%.2f Hz", float32(d))
 }
 
-// DPT_14034 represents DPT 14.034 (G) / DPT_Value_Angular Frequency.
+// DPT_14034 represents DPT 14.034 (G) / DPT_Value_Angular_Frequency.
 type DPT_14034 float32
 
 func (d DPT_14034) Pack() []byte {
@@ -1617,7 +1617,7 @@ func (d DPT_14069) String() string {
 	return fmt.Sprintf("%.2f K", float32(d))
 }
 
-// DPT_14070 represents DPT 14.070 (G) / DPT_Value_Temperature_Difference.
+// DPT_14070 represents DPT 14.070 (G) / DPT_Value_TemperatureDifference.
 type DPT_14070 float32
 
 func (d DPT_14070) Pack() []byte {
@@ -1686,7 +1686,7 @@ func (d DPT_14072) String() string {
 	return fmt.Sprintf("%.2f W m¯¹ K¯¹", float32(d))
 }
 
-// DPT_14073 represents DPT 14.073 (G) / DPT_Value_Thermoelectric_Power.
+// DPT_14073 represents DPT 14.073 (G) / DPT_Value_ThermoelectricPower.
 type DPT_14073 float32
 
 func (d DPT_14073) Pack() []byte {
@@ -1870,7 +1870,7 @@ func (d DPT_14080) String() string {
 	return fmt.Sprintf("%.2f VA", float32(d))
 }
 
-// DPT_141200 represents DPT 14.1200 / DPT_Volume_Flux_Meter
+// DPT_141200 represents DPT 14.1200 (Metering) / DPT_Volume_Flux_Meter.
 type DPT_141200 float32
 
 func (d DPT_141200) Pack() []byte {

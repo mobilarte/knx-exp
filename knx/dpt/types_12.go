@@ -27,7 +27,7 @@ func (d DPT_12001) String() string {
 	return fmt.Sprintf("%d counter pulses", uint32(d))
 }
 
-// DPT_12100 represents DPT 12.100 (G) / DPT_LongTimePeriod_Sec.
+// DPT_12100 represents DPT 12.100 / DPT_LongTimePeriod_Sec.
 type DPT_12100 uint32
 
 func (d DPT_12100) Pack() []byte {
@@ -46,7 +46,7 @@ func (d DPT_12100) String() string {
 	return fmt.Sprintf("%d s", uint32(d))
 }
 
-// DPT_12101 represents DPT 12.100 (G) / DPT_LongTimePeriod_Min.
+// DPT_12101 represents DPT 12.101 / DPT_LongTimePeriod_Min.
 type DPT_12101 uint32
 
 func (d DPT_12101) Pack() []byte {
@@ -65,7 +65,7 @@ func (d DPT_12101) String() string {
 	return fmt.Sprintf("%d min", uint32(d))
 }
 
-// DPT_12102 represents DPT 12.100 (G) / DPT_LongTimePeriod_Hrs.
+// DPT_12102 represents DPT 12.102 / DPT_LongTimePeriod_Hrs.
 type DPT_12102 uint32
 
 func (d DPT_12102) Pack() []byte {

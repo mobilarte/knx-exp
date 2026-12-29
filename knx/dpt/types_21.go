@@ -45,7 +45,7 @@ func (d DPT_21001) String() string {
 	return fmt.Sprintf("%05b", d)
 }
 
-// DPT_21002 represents DPT 21.002 (G) / DPT_Device_Control.
+// DPT_21002 represents DPT 21.002 (System) / DPT_Device_Control.
 type DPT_21002 uint8
 
 func (d DPT_21002) Pack() []byte {

@@ -558,7 +558,7 @@ func (d DPT_1100) String() string {
 	}
 }
 
-// DPT_11200 represents DPT 1.2100 (FB) / DPT_ConsumerProducer.
+// DPT_11200 represents DPT 1.1200 (Metering) / DPT_ConsumerProducer.
 type DPT_11200 bool
 
 func (d DPT_11200) Pack() []byte {
@@ -581,7 +581,7 @@ func (d DPT_11200) String() string {
 	}
 }
 
-// DPT_11201 represents DPT 1.2100 (FB) / DPT_Energy/Direction.
+// DPT_11201 represents DPT 1.1201 (Metering) / DPT_EnergyDirection.
 type DPT_11201 bool
 
 func (d DPT_11201) Pack() []byte {

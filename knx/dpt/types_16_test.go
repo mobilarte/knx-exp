@@ -88,7 +88,7 @@ func TestDPT_16000(t *testing.T) {
 	}
 }
 
-// Test DPT 16.000 with special input
+// Test DPT 16.001 with special input
 func TestDPT_16001(t *testing.T) {
 	var dst DPT_16001
 

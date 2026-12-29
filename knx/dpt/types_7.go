@@ -26,7 +26,7 @@ func (d DPT_7001) String() string {
 	return fmt.Sprintf("%d pulses", uint16(d))
 }
 
-// DPT_7002 represents DPT 7.002 (FB) / DPT_Time Period MSec.
+// DPT_7002 represents DPT 7.002 (G) / DPT_TimePeriodMsec.
 type DPT_7002 uint16
 
 func (d DPT_7002) Pack() []byte {
@@ -166,7 +166,7 @@ func (d DPT_7007) String() string {
 	return fmt.Sprintf("%d h", uint16(d))
 }
 
-// DPT_7010 represents DPT 7.010 (FB) / DPT_PropData_Type.
+// DPT_7010 represents DPT 7.010 (FB) / DPT_PropDataType.
 type DPT_7010 uint16
 
 func (d DPT_7010) Pack() []byte {
@@ -185,7 +185,7 @@ func (d DPT_7010) String() string {
 	return fmt.Sprintf("%d", uint16(d))
 }
 
-// DPT_7011 represents DPT 7.011 (FB SAB)/ DPT_Length_mm.
+// DPT_7011 represents DPT 7.011 (FB SAB) / DPT_Length_mm.
 type DPT_7011 uint16
 
 func (d DPT_7011) Pack() []byte {
@@ -204,7 +204,7 @@ func (d DPT_7011) String() string {
 	return fmt.Sprintf("%d mm", uint16(d))
 }
 
-// DPT_7012 represents DPT 7.012 (FB) / DPT_UEICurrentmA.
+// DPT_7012 represents DPT 7.012 (FB) / DPT_UElCurrentmA.
 type DPT_7012 uint16
 
 func (d DPT_7012) Pack() []byte {
