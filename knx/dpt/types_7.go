@@ -220,6 +220,7 @@ func (d DPT_7012) Unit() string {
 }
 
 func (d DPT_7012) String() string {
+	// no unit for value 0, according to the DPT specification.
 	if d == 0 {
 		return "0"
 	}

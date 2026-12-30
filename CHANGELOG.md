@@ -3,6 +3,14 @@
 Notable changes to `knx-exp`, newest first. Versions follow the Git tags. Open
 issues are listed in [TODO.md](TODO.md).
 
+## Unreleased
+
+### Fixed
+
+- DPT 14.072 used macrons instead of minus signs in its unit. It is now `W m⁻¹ K⁻¹`,
+  in both `Unit()` and `String()`. Adjust code that compares the old text.
+- DPT 13.1201 printed two spaces before the unit.
+
 ## v1.1.0 (2026-12-29)
 
 Upgrading from v1.0.0 is recommended: malformed packets could crash or block a

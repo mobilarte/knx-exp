@@ -84,6 +84,8 @@ func TestStrings(t *testing.T) {
 		{DPT_17001(0), "1"},
 		{DPT_17001(63), "64"},
 		{DPT_17001(64), "invalid payload"},
+		{DPT_131201(1), "1 m³"},
+		{DPT_14072(1), "1.00 W m⁻¹ K⁻¹"},
 	}
 
 	for _, test := range tests {

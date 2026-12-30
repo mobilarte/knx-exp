@@ -232,5 +232,5 @@ func (d DPT_131201) Unit() string {
 }
 
 func (d DPT_131201) String() string {
-	return fmt.Sprintf("%d  m³", int32(d))
+	return fmt.Sprintf("%d m³", int32(d))
 }

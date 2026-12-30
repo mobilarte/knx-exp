@@ -1679,11 +1679,11 @@ func (d *DPT_14072) Unpack(data []byte) error {
 }
 
 func (d DPT_14072) Unit() string {
-	return "W m¯¹ K¯¹"
+	return "W m⁻¹ K⁻¹"
 }
 
 func (d DPT_14072) String() string {
-	return fmt.Sprintf("%.2f W m¯¹ K¯¹", float32(d))
+	return fmt.Sprintf("%.2f W m⁻¹ K⁻¹", float32(d))
 }
 
 // DPT_14073 represents DPT 14.073 (G) / DPT_Value_ThermoelectricPower.
