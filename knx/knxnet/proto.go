@@ -12,6 +12,9 @@ import (
 	"github.com/mobilarte/knx-exp/knx/util"
 )
 
+// headerSize is the length of a KNXnet/IP header in bytes.
+const headerSize = 6
+
 // ServiceID identifies the service that is contained in a packet.
 type ServiceID uint16
 
@@ -83,17 +86,17 @@ func (us *UnknownService) Unpack(data []byte) (uint, error) {
 
 // Size returns the size of a KNXnet/IP packet.
 func Size(service ServicePackable) uint {
-	return 6 + service.Size()
+	return headerSize + service.Size()
 }
 
 // Pack generates a KNXnet/IP packet. Utilizes Size() to determine
 // the required size of the buffer.
 func Pack(buffer []byte, srv ServicePackable) {
-	buffer[0] = 6
+	buffer[0] = headerSize
 	buffer[1] = 16
 	util.Pack(buffer[2:], uint16(srv.Service()))
-	util.Pack(buffer[4:], uint16(srv.Size()+6))
-	srv.Pack(buffer[6:])
+	util.Pack(buffer[4:], uint16(srv.Size()+headerSize))
+	srv.Pack(buffer[headerSize:])
 }
 
 // AllocAndPack allocates a buffer and packs the KNXnet/IP packet into it.
@@ -125,7 +128,7 @@ func UnpackHeader(data []byte, serviceID *ServiceID, totalLen *uint16) (uint, er
 		return n, err
 	}
 
-	if headerLen != 6 {
+	if headerLen != headerSize {
 		return n, ErrHeaderLength
 	}
 

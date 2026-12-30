@@ -365,7 +365,7 @@ func serveTCPSocket(conn *net.TCPConn, _ *net.TCPAddr, inbound chan<- Service, d
 	connBuffer := bufio.NewReader(conn)
 
 	for {
-		header, err := connBuffer.Peek(6) // KNXnet/IP headers are 6 bytes long
+		header, err := connBuffer.Peek(headerSize)
 		if err != nil {
 			util.Log(conn, "Error during peeking header: %v", err)
 			return
