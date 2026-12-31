@@ -34,6 +34,8 @@ type TunnelConfig struct {
 
 	// ReconnectTimeout limits the time for reconnecting to the gateway after the connection has been
 	// lost. If it is reached, the tunnel terminates. A negative value means that there is no limit.
+	// The tunnel also terminates if the gateway refuses the new connection, unless the reason is
+	// temporary: no free connection, or no contact to the KNX bus.
 	ReconnectTimeout time.Duration
 
 	// SendLocalAddress specifies if local address should be sent on connection request.
@@ -465,7 +467,7 @@ func (conn *Tunnel) connect(ctx context.Context) (*tunnelLink, error) {
 }
 
 // reconnect tries to establish a new connection until the reconnect timeout is reached or the
-// gateway denies the connection.
+// gateway denies the connection. A gateway without contact to the bus is asked again.
 func (conn *Tunnel) reconnect(ctx context.Context) (*tunnelLink, error) {
 	if conn.config.ReconnectTimeout > 0 {
 		var cancel context.CancelFunc
@@ -480,7 +482,7 @@ func (conn *Tunnel) reconnect(ctx context.Context) (*tunnelLink, error) {
 			return link, nil
 		}
 
-		if _, denied := errors.AsType[knxnet.ErrCode](err); denied {
+		if code, denied := errors.AsType[knxnet.ErrCode](err); denied && code != knxnet.ErrKNXConnection {
 			return nil, err
 		}
 
@@ -762,7 +764,7 @@ func (conn *Tunnel) pushInbound(msg cemi.Message) {
 
 // handleTunnelReq validates the request, pushes the data to the client and acknowledges the
 // request for the gateway.
-// 03_08_04 Tunnelling v01.05.03 AS.pdf
+// 03_08_04 Tunnelling v01.07.01 AS.pdf
 // 2.6 Frame confirmation
 func (conn *Tunnel) handleTunnelReq(
 	link *tunnelLink,

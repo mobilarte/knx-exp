@@ -198,3 +198,42 @@ func TestRoutingBusy_PackLimitsWaitTime(t *testing.T) {
 		}
 	}
 }
+
+// The specification requires 4 for a lost message. For a busy message, its figure has 6 and its
+// example has 4, so both must be accepted.
+func TestRouting_StructureLength(t *testing.T) {
+	tests := []struct {
+		name    string
+		payload serviceUnpackable
+		data    []byte
+		ok      bool
+	}{
+		{"lost 4", &RoutingLost{}, []byte{4, 0, 0, 5}, true},
+		{"lost 6", &RoutingLost{}, []byte{6, 0, 0, 5}, false},
+		{"lost 0", &RoutingLost{}, []byte{0, 0, 0, 5}, false},
+		{"busy 6", &RoutingBusy{}, []byte{6, 0, 0, 100, 0, 0}, true},
+		{"busy 4", &RoutingBusy{}, []byte{4, 0, 0, 100, 0, 0}, true},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if _, err := test.payload.Unpack(test.data); (err == nil) != test.ok {
+				t.Errorf("Got error %v, want success: %t", err, test.ok)
+			}
+		})
+	}
+}
+
+func TestErrCode_TunnellingV2(t *testing.T) {
+	tests := map[ErrCode]string{
+		0x28: "Not authorised to use the requested individual address",
+		0x2d: "Requested individual address is not a tunnelling address",
+		0x2e: "Requested individual address is already in use",
+	}
+
+	for code, want := range tests {
+		if got := code.String(); got != want {
+			t.Errorf("Got %q for %#x, want %q", got, uint8(code), want)
+		}
+	}
+}

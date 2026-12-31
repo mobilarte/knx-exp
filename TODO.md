@@ -335,7 +335,7 @@ state here is [by reading].
 |-------|------|
 | [#7](https://github.com/chr-fritz/knx-go/issues/7) Reconnect after a connection loss | Mostly done, see below |
 | [#8](https://github.com/chr-fritz/knx-go/issues/8) Wrong values and units | Done, but in ms instead of seconds, see below |
-| [#9](https://github.com/chr-fritz/knx-go/issues/9) More datapoint types | Done except for 5.100, 9.031, 14.1201 and most of 20.xxx |
+| [#9](https://github.com/chr-fritz/knx-go/issues/9) More datapoint types | Done except for most of 20.xxx |
 | [#10](https://github.com/chr-fritz/knx-go/issues/10) Require Go 1.27, update dependencies | Done |
 | [#11](https://github.com/chr-fritz/knx-go/issues/11) Structured logging with `log/slog` | Open, only the data race is fixed |
 | [#12](https://github.com/chr-fritz/knx-go/issues/12) Metrics interface | Open |
@@ -346,9 +346,9 @@ There is also a Dependabot pull request (#5) for `golang.org/x/net` v0.55.0. We 
   messages dropped because of a full queue are only logged. When `Inbound()` is closed, the reason is
   not available either. As a first step, add an `Err()` method or a callback to the configuration,
   without a dependency on Prometheus.
-- [ ] **Reconnecting ends if the gateway denies the connection** (#7), even if
-  `ReconnectTimeout` is negative (no limit). They want to try until the tunnel is closed. Decide if some
-  error codes are temporary, for example while a gateway restarts. At least document it.
+- [x] **Reconnecting ended if the gateway denied the connection** (#7), even if `ReconnectTimeout` is
+  negative (no limit). Fixed on 2026-12-31 for 27h, no contact to the bus. Other codes except "no more
+  connections" still end the tunnel, which is now documented. They want to try until it is closed.
 - [ ] Reconnect attempts have a fixed pause of `ResendInterval` (#7). They plan an increasing, limited
   pause with a random part. This is useful without a time limit, or with many clients.
 - [ ] `Send` waits up to `ResponseTimeout` while reconnecting (#7). They want an error at once. Ours is
@@ -364,3 +364,20 @@ There is also a Dependabot pull request (#5) for `golang.org/x/net` v0.55.0. We 
 milliseconds as in the specification: the raw value 100 of 7.003 is 1 in theirs and 1000 in ours. This
 matters for anyone who switches between the libraries. Their wrong units of 7.006 and 9.023 are correct
 here.
+
+## 9. New versions of the KNX documents
+
+Compared on 2026-12-31: 03_06_03 EMI/IMI v01.04.02, 03_08_02 Core v01.06.02, 03_08_04 Tunnelling
+v01.07.01, 03_08_05 Routing v01.05.02 and 03_08_07 Diagnosis v01.02.02. Nothing in them breaks our
+code. Sections above still refer to the versions of that time.
+
+- [x] Check the structure length of `RoutingLost`, it is always 4. `RoutingBusy` stays unchecked: the
+  figure says 6, the example 4.
+- [x] Add the error codes 28h, 2Dh and 2Eh.
+- [ ] Request a specific individual address when connecting (extended CRI, Tunnelling 5.4.3.2). Only for
+  gateways with version 2 of the tunnelling service. See also the assigned address in section 6.
+- [ ] Extended search, 020Bh and 020Ch (Core 7.6.3 and 7.6.4), with filters for programming mode, MAC
+  address and service. The response can contain two new DIBs: 07h lists the tunnels with their address and
+  whether they are free, 08h has the bus status and the maximum APDU length.
+- [ ] Tunnelling features, 0422h to 0425h (Tunnelling 3), for example the bus connection status.
+  Gateways only report changes after the client has enabled this.

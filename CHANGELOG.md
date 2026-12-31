@@ -21,9 +21,13 @@ issues are listed in [TODO.md](TODO.md).
 - DPT 2.003 to 2.012 (control types), 5.100 (fan stage), 9.031 (coefficient), 14.081 (reactive power)
   and 14.1201 (volume flux in l/s).
 - `RoutingLost` and `RoutingBusy` can be packed, so they can now be sent with `RouterSocket.Send`.
+- Error codes `ErrAuthorisation` (28h), `ErrNoTunnellingAddress` (2Dh) and `ErrConnectionInUse` (2Eh).
 
 ### Fixed
 
+- A tunnel no longer ends if the gateway has no contact to the KNX bus while reconnecting (error 27h). It
+  tries again until `ReconnectTimeout`.
+- `RoutingLost` with a wrong structure length is rejected.
 - DPT 14.072 used macrons instead of minus signs in its unit. It is now `W m⁻¹ K⁻¹`,
   in both `Unit()` and `String()`. Adjust code that compares the old text.
 - DPT 13.1201 printed two spaces before the unit.

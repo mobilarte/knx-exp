@@ -1,6 +1,6 @@
 // Licensed under the MIT license which can be found in the LICENSE file.
 
-// Described in 03_08_05 Routing v01.05.01 AS.pdf, 2.3.5 Flow control handling.
+// Described in 03_08_05 Routing v01.05.02 AS.pdf, 2.3.5 Flow control handling.
 
 package knx
 

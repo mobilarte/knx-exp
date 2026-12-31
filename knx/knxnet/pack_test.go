@@ -170,7 +170,7 @@ func TestPack_ZeroValues(t *testing.T) {
 	}
 }
 
-// Example frames from 03_08_07 KNXnetIP Remote Configuration and Diagnosis v01.01.02, clause 5.
+// Example frames from 03_08_07 KNXnetIP Remote Configuration and Diagnosis v01.02.02, clause 5.
 func TestDiagnostic_SpecificationExamples(t *testing.T) {
 	multicast := HostInfo{Protocol: UDP4, Address: Address{224, 0, 23, 12}, Port: 3671}
 	selector := Selector{Length: 2, SelectorType: PrgModeSelector}

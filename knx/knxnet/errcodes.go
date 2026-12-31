@@ -42,8 +42,18 @@ const (
 	// ErrKNXConnection indicates an error with a KNX connection.
 	ErrKNXConnection = 0x27
 
+	// ErrAuthorisation indicates that the client may not use the requested individual address.
+	ErrAuthorisation = 0x28
+
 	// ErrTunnellingLayer indicates an unsupported tunnelling layer.
 	ErrTunnellingLayer = 0x29
+
+	// ErrNoTunnellingAddress indicates that the requested individual address is not a tunnelling
+	// address of the gateway.
+	ErrNoTunnellingAddress = 0x2d
+
+	// ErrConnectionInUse indicates that another connection uses the requested individual address.
+	ErrConnectionInUse = 0x2e
 )
 
 // A ErrCode identifies an error type.
@@ -85,8 +95,17 @@ func (err ErrCode) String() string {
 	case ErrKNXConnection:
 		return "KNX connection error"
 
+	case ErrAuthorisation:
+		return "Not authorised to use the requested individual address"
+
 	case ErrTunnellingLayer:
 		return "Unsupported tunnelling layer"
+
+	case ErrNoTunnellingAddress:
+		return "Requested individual address is not a tunnelling address"
+
+	case ErrConnectionInUse:
+		return "Requested individual address is already in use"
 
 	default:
 		return fmt.Sprintf("Unknown error code %#x", uint8(err))

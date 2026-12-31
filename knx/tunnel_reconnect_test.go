@@ -595,3 +595,67 @@ func TestTunnel_ForeignDataEndpoint(t *testing.T) {
 		t.Errorf("Unexpected error: %v", err)
 	}
 }
+
+// While reconnecting, a gateway without contact to the bus must be asked again. Other refusals are
+// final, and so is any refusal of the first connection.
+func TestTunnel_ReconnectRefused(t *testing.T) {
+	config := TunnelConfig{ResendInterval: 20 * time.Millisecond, ReconnectTimeout: 5 * time.Second}
+
+	// The gateway accepts the first connection and refuses the next three.
+	dial := func(t *testing.T, status knxnet.ErrCode) (*testGateway, *Tunnel) {
+		gw := newTestGatewayUDP(t, func(req testRequest) bool {
+			if req.service != knxnet.ConnReqService || req.link == 1 || req.link > 4 {
+				return false
+			}
+
+			req.send(&knxnet.ConnRes{Status: status})
+
+			return true
+		})
+		tunnel := dialTestGateway(t, gw, config)
+
+		first := gw.find(knxnet.ConnReqService)[0]
+		first.send(&knxnet.DiscReq{Channel: 1})
+
+		return gw, tunnel
+	}
+
+	t.Run("KNX connection", func(t *testing.T) {
+		gw, tunnel := dial(t, knxnet.ErrKNXConnection)
+
+		waitUntil(t, "reconnect", func() bool { return len(gw.find(knxnet.ConnReqService)) == 5 })
+
+		if err := tunnel.Send(testTelegram()); err != nil {
+			t.Errorf("Unexpected error: %v", err)
+		}
+	})
+
+	t.Run("connection type", func(t *testing.T) {
+		gw, tunnel := dial(t, knxnet.ErrConnectionType)
+
+		select {
+		case _, open := <-tunnel.Inbound():
+			if open {
+				t.Error("Unexpected message")
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatal("Tunnel has not ended")
+		}
+
+		if reqs := len(gw.find(knxnet.ConnReqService)); reqs != 2 {
+			t.Errorf("Got %d connection requests, want 2", reqs)
+		}
+	})
+
+	t.Run("first connection", func(t *testing.T) {
+		gw := newTestGatewayUDP(t, func(req testRequest) bool {
+			req.send(&knxnet.ConnRes{Status: knxnet.ErrKNXConnection})
+			return true
+		})
+
+		_, err := NewTunnel(gw.address, knxnet.TunnelLayerData, config)
+		if !errors.Is(err, knxnet.ErrCode(knxnet.ErrKNXConnection)) {
+			t.Errorf("Got error %v, want %v", err, knxnet.ErrCode(knxnet.ErrKNXConnection))
+		}
+	})
+}

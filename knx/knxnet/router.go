@@ -4,6 +4,7 @@
 package knxnet
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"time"
@@ -93,11 +94,20 @@ func (rl *RoutingLost) Pack(buffer []byte) {
 }
 
 // Unpack parses the given service payload in order to initialize the structure.
-func (rl *RoutingLost) Unpack(data []byte) (uint, error) {
+// 03_08_05 Routing v01.05.02 AS.pdf
+// 5.3 ROUTING_LOST_MESSAGE
+func (rl *RoutingLost) Unpack(data []byte) (n uint, err error) {
 	var length uint8
-	return util.UnpackSome(data, &length, (*uint8)(&rl.Status), &rl.Count)
 
-	// TODO: Find out if length is supposed to be 4; validate it, if so.
+	if n, err = util.UnpackSome(data, &length, (*uint8)(&rl.Status), &rl.Count); err != nil {
+		return
+	}
+
+	if length != 4 {
+		return n, errors.New("length header is not 4")
+	}
+
+	return
 }
 
 // A RoutingBusy indicates that a router is busy.
@@ -131,6 +141,8 @@ func (rl *RoutingBusy) Pack(buffer []byte) {
 }
 
 // Unpack parses the given service payload in order to initialize the structure.
+// 03_08_05 Routing v01.05.02 AS.pdf
+// 5.4 ROUTING_BUSY
 func (rl *RoutingBusy) Unpack(data []byte) (n uint, err error) {
 	var (
 		length   uint8
@@ -143,7 +155,8 @@ func (rl *RoutingBusy) Unpack(data []byte) (n uint, err error) {
 		return
 	}
 
-	// TODO: Find out if length is supposed to be 6; validate it, if so.
+	// The length is not validated: the structure has 6 bytes, but the example in 6.3 of the
+	// specification contains 4, and devices may have adopted it.
 
 	rl.WaitTime = time.Duration(waitTime) * time.Millisecond
 
