@@ -406,8 +406,36 @@ type DescriptionBlock struct {
 }
 
 // Unpack parses the given service payload in order to initialize the Description Block.
-// It can cope with not in sequence and unknown Device Information Blocks (DIB).
+// It can cope with not in sequence and unknown Device Information Blocks (DIB). Malformed DIBs are
+// skipped, except for the device information and the supported services, which are mandatory.
 func (di *DescriptionBlock) Unpack(data []byte) (n uint, err error) {
+	return di.unpack(data, false)
+}
+
+// unpackOptional parses an optional DIB. The target is only changed if this succeeds. Otherwise, the
+// DIB is skipped, or an error is returned if strict is set.
+func unpackOptional[T any, P interface {
+	*T
+	util.Unpackable
+}](di *DescriptionBlock, data []byte, target P, strict bool) error {
+	var dib T
+
+	if _, err := P(&dib).Unpack(data); err != nil {
+		if strict {
+			return err
+		}
+
+		util.Log(di, "Skipped malformed DIB with code 0x%02x: %v", data[1], err)
+
+		return nil
+	}
+
+	*target = dib
+
+	return nil
+}
+
+func (di *DescriptionBlock) unpack(data []byte, strict bool) (n uint, err error) {
 	var (
 		length uint8
 		ty     DescriptionType
@@ -447,7 +475,7 @@ func (di *DescriptionBlock) Unpack(data []byte) (n uint, err error) {
 			n += uint(length)
 
 		case DescriptionTypeIPConfig:
-			_, err = di.IpConfig.Unpack(data[n : n+uint(length)])
+			err = unpackOptional(di, data[n:n+uint(length)], &di.IpConfig, strict)
 			if err != nil {
 				return 0, err
 			}
@@ -455,7 +483,7 @@ func (di *DescriptionBlock) Unpack(data []byte) (n uint, err error) {
 			n += uint(length)
 
 		case DescriptionTypeIPCurrentConfig:
-			_, err = di.CurConfig.Unpack(data[n : n+uint(length)])
+			err = unpackOptional(di, data[n:n+uint(length)], &di.CurConfig, strict)
 			if err != nil {
 				return 0, err
 			}
@@ -463,7 +491,7 @@ func (di *DescriptionBlock) Unpack(data []byte) (n uint, err error) {
 			n += uint(length)
 
 		case DescriptionTypeKNXAddresses:
-			_, err = di.KnxAddr.Unpack(data[n : n+uint(length)])
+			err = unpackOptional(di, data[n:n+uint(length)], &di.KnxAddr, strict)
 			if err != nil {
 				return 0, err
 			}

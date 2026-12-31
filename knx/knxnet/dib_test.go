@@ -4,6 +4,7 @@ package knxnet
 
 import (
 	"bytes"
+	"slices"
 	"testing"
 )
 
@@ -42,6 +43,78 @@ func TestDescriptionBlock_ManufacturerData(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Known DIBs that are optional are skipped if their length is unexpected.
+func TestDescriptionBlock_SkipsMalformedDIBs(t *testing.T) {
+	services := []byte{4, 2, 2, 1}
+	current := AllocAndPack(&DescriptionRes{CurConfig: CurConfigDIB{
+		Type: DescriptionTypeIPCurrentConfig, IpAddress: Address{10, 0, 0, 1},
+	}})
+	current = current[len(current)-20:]
+
+	tests := []struct {
+		name string
+		dib  []byte
+	}{
+		{"IP configuration without data", []byte{2, 3}},
+		{"short IP configuration", []byte{3, 3, 0x2a}},
+		{"long IP configuration", append([]byte{18, 3}, make([]byte, 16)...)},
+		{"short current configuration", []byte{4, 4, 1, 2}},
+		{"half a KNX address", []byte{5, 5, 0x11, 1, 0x11}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			data := slices.Concat(tt.dib, services, current)
+			if tt.dib[1] == 4 {
+				data = slices.Concat(tt.dib, services)
+			}
+
+			var block DescriptionBlock
+
+			n, err := block.Unpack(data)
+			if err != nil || n != uint(len(data)) {
+				t.Fatalf("Got %d bytes and error %v, want %d bytes", n, err, len(data))
+			}
+
+			if len(block.SupportedServices.Families) != 1 {
+				t.Errorf("Got services %+v, want one", block.SupportedServices)
+			}
+
+			if tt.dib[1] != 4 && block.CurConfig.IpAddress != (Address{10, 0, 0, 1}) {
+				t.Errorf("Wrong current configuration: %+v", block.CurConfig)
+			}
+
+			// Nothing of the malformed DIB may be left, otherwise it would count as present.
+			if block.IpConfig != (IpConfigDIB{}) || block.KnxAddr.Type != 0 || len(block.KnxAddr.KNXAddresses) != 0 ||
+				(tt.dib[1] == 4 && block.CurConfig != (CurConfigDIB{})) {
+				t.Errorf("Malformed DIB has been used: %+v", block)
+			}
+		})
+	}
+}
+
+func TestDescriptionBlock_RejectsMalformedMandatoryDIBs(t *testing.T) {
+	for _, data := range [][]byte{
+		{4, 1, 2, 0},
+		{3, 2, 2},
+	} {
+		var block DescriptionBlock
+		if _, err := block.Unpack(data); err == nil {
+			t.Errorf("% x: expected an error", data)
+		}
+	}
+}
+
+// A request to change the configuration must not lose a part of it.
+func TestBasicConfigurationReq_RejectsMalformedDIB(t *testing.T) {
+	var req BasicConfigurationReq
+
+	data := []byte{8, byte(UDP4), 192, 168, 1, 2, 0x0e, 0x57, 2, 1, 3, 3, 0x2a}
+	if _, err := req.Unpack(data); err == nil {
+		t.Error("Expected an error")
 	}
 }
 

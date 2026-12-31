@@ -17,6 +17,8 @@ issues are listed in [TODO.md](TODO.md).
 - DPT 14.072 used macrons instead of minus signs in its unit. It is now `W m⁻¹ K⁻¹`,
   in both `Unit()` and `String()`. Adjust code that compares the old text.
 - DPT 13.1201 printed two spaces before the unit.
+- A malformed IP configuration or KNX address block no longer makes the whole description or
+  diagnostic response unusable. The block is skipped and logged.
 
 ## v1.1.0 (2026-12-29)
 

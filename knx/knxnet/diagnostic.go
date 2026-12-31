@@ -216,8 +216,15 @@ func (req *BasicConfigurationReq) Pack(buffer []byte) {
 func (req *BasicConfigurationReq) Unpack(data []byte) (n uint, err error) {
 	var block DescriptionBlock
 
-	// The DIBs are optional.
-	n, err = util.UnpackSome(data, &req.HostInfo, &req.Selector, &block)
+	n, err = util.UnpackSome(data, &req.HostInfo, &req.Selector)
+	if err != nil {
+		return n, err
+	}
+
+	// The DIBs are optional. Malformed ones are not skipped, as a part of the configuration would be lost.
+	m, err := block.unpack(data[n:], true)
+	n += m
+
 	if err != nil {
 		return n, err
 	}

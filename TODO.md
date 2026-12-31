@@ -267,10 +267,12 @@ only five of its commits change code or tests, all from 2026-12-30. There is no 
 - [x] **19.001 lost the date of "24:00:00"** [confirmed]. If a telegram contained a date and 24:00:00,
   `Unpack` moved `Date` to the next day, `String()` printed only the time, and `Pack` marked the date
   as not valid. Fixed on 2026-12-31: `Date` is the day of the telegram, and `SP24` marks its end.
-- [ ] Add the cases of their `malformed_test.go` that we lack, as normal tests or as seeds for
-  `FuzzUnpack`. It runs each frame twice: with a slice that ends with the frame, and in a larger
-  buffer like that of a socket. It also mutates valid frames with a fixed seed, which runs with every
-  `go test`. This would help with the open `FuzzUnpack` point in section 6.
+- [x] Add their `malformed_test.go`. Added on 2026-12-31 as `knx/knxnet/malformed_test.go`. All tests passed
+  without changes to our code, except for one: it expects that a truncated IP configuration DIB is kept
+  as raw data, but we parse this type and return an error. The test now uses manufacturer data.
+- [x] A known DIB with an unexpected length made the whole description unusable. The types 3 to 5 are now
+  skipped and logged. Still an error: malformed device information or services, which are mandatory,
+  and any malformed DIB in a `BasicConfigurationReq`. Fixed on 2026-12-31.
 - [x] Add their 19.001 test telegrams, including one that was encoded by Home Assistant. `Unpack` is also
   compared with a field by field decoder, for all dates and times.
 - [ ] CI: update the actions with Dependabot (`github-actions`). We only do this for `gomod`.
@@ -291,7 +293,7 @@ only five of its commits change code or tests, all from 2026-12-30. There is no 
 - **Slow readers**: they start a goroutine for each waiting message. Nothing is dropped, but memory is
   not limited and the order is not guaranteed. We queue 64 messages and drop the rest.
 - **Known DIBs**: they keep the types 3 to 5 as raw data, we parse them. If one of them has an
-  unexpected length, we reject the whole description, while they still return the rest.
+  unexpected length, we skip it, while they return its raw data.
 - **Go version**: they support Go 1.17 and later and test nine versions, but only on Linux. We require
   1.27.0 and test on Linux and Windows.
 - **API**: they stay compatible with vapourismo/knx-go, so only the import path changes. We have
