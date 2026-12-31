@@ -109,7 +109,7 @@ func TestDPT_20105(t *testing.T) {
 	var types_20 = []DPT20{
 		{new(DPT_20105), 0, "Auto"},
 		{new(DPT_20105), 1, "Heat"},
-		{new(DPT_20105), 2, "Morning Pump"},
+		{new(DPT_20105), 2, "Morning Warmup"},
 		{new(DPT_20105), 3, "Cool"},
 		{new(DPT_20105), 4, "Night Purge"},
 		{new(DPT_20105), 5, "Precool"},

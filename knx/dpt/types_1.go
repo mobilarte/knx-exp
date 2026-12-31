@@ -559,6 +559,7 @@ func (d DPT_1100) String() string {
 }
 
 // DPT_11200 represents DPT 1.1200 (Metering) / DPT_ConsumerProducer.
+// False is a consumer, true is a producer.
 type DPT_11200 bool
 
 func (d DPT_11200) Pack() []byte {
@@ -575,13 +576,14 @@ func (d DPT_11200) Unit() string {
 
 func (d DPT_11200) String() string {
 	if d {
-		return "Consumer"
-	} else {
 		return "Producer"
+	} else {
+		return "Consumer"
 	}
 }
 
 // DPT_11201 represents DPT 1.1201 (Metering) / DPT_EnergyDirection.
+// False is positive, true is negative.
 type DPT_11201 bool
 
 func (d DPT_11201) Pack() []byte {
@@ -598,8 +600,8 @@ func (d DPT_11201) Unit() string {
 
 func (d DPT_11201) String() string {
 	if d {
-		return "Positive"
-	} else {
 		return "Negative"
+	} else {
+		return "Positive"
 	}
 }

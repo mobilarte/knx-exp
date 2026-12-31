@@ -11,6 +11,10 @@ issues are listed in [TODO.md](TODO.md).
   received day, together with `SP24`. Before, `Date` was the next day. Add one day to get the point
   in time. `String()` now includes the date, and `Pack` sends it. To send only the time, leave `Date`
   empty or set `NY`, `ND` and `NDOW`. Before, `Pack` ignored `Date` if `SP24` was set.
+- **The texts of DPT 1.1200 and 1.1201 were swapped.** For 1.1200, false is "Consumer" and true is
+  "Producer". For 1.1201, false is "Positive" and true is "Negative". Only `String()` was wrong, the
+  values and telegrams are unchanged. Remove any workaround, and check code that sets these values
+  according to the old texts.
 
 ### Added
 
@@ -21,6 +25,9 @@ issues are listed in [TODO.md](TODO.md).
 - DPT 14.072 used macrons instead of minus signs in its unit. It is now `W m⁻¹ K⁻¹`,
   in both `Unit()` and `String()`. Adjust code that compares the old text.
 - DPT 13.1201 printed two spaces before the unit.
+- DPT 14.024 has the unit `C` instead of `c`, in both `Unit()` and `String()`.
+- DPT 20.105 displays code 2 as "Morning Warmup" instead of "Morning Pump". The constant is now
+  `HVACContrMode_Morning_Warmup`, the old name is deprecated.
 - A malformed IP configuration or KNX address block no longer makes the whole description or
   diagnostic response unusable. The block is skipped and logged.
 

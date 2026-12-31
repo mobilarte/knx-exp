@@ -575,11 +575,11 @@ func (d *DPT_14024) Unpack(data []byte) error {
 }
 
 func (d DPT_14024) Unit() string {
-	return "c"
+	return "C"
 }
 
 func (d DPT_14024) String() string {
-	return fmt.Sprintf("%.2f c", float32(d))
+	return fmt.Sprintf("%.2f C", float32(d))
 }
 
 // DPT_14025 represents DPT 14.025 (G) / DPT_Value_Electric_FluxDensity.

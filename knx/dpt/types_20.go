@@ -203,7 +203,7 @@ type DPT_20105 uint8
 const (
 	HVACContrMode_Auto                    DPT_20105 = 0
 	HVACContrMode_Heat                    DPT_20105 = 1
-	HVACContrMode_Morning_Pump            DPT_20105 = 2
+	HVACContrMode_Morning_Warmup          DPT_20105 = 2
 	HVACContrMode_Cool                    DPT_20105 = 3
 	HVACContrMode_Night_Purge             DPT_20105 = 4
 	HVACContrMode_Precool                 DPT_20105 = 5
@@ -221,6 +221,11 @@ const (
 	HVACContrMode_Emergency_Steam_Mode    DPT_20105 = 17
 	HVACContrMode_NoDem                   DPT_20105 = 20
 )
+
+// HVACContrMode_Morning_Pump is the former, wrong name of HVACContrMode_Morning_Warmup.
+//
+// Deprecated: Use HVACContrMode_Morning_Warmup.
+const HVACContrMode_Morning_Pump = HVACContrMode_Morning_Warmup
 
 func (d DPT_20105) Pack() []byte {
 	return packU8(uint8(d))
@@ -244,8 +249,8 @@ func (d DPT_20105) String() string {
 		return "Auto"
 	case HVACContrMode_Heat:
 		return "Heat"
-	case HVACContrMode_Morning_Pump:
-		return "Morning Pump"
+	case HVACContrMode_Morning_Warmup:
+		return "Morning Warmup"
 	case HVACContrMode_Cool:
 		return "Cool"
 	case HVACContrMode_Night_Purge:

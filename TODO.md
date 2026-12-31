@@ -198,6 +198,9 @@ Fixed on 2026-12-28, see `types_values_test.go` and `groups_check_test.go`.
   be called at any time. Fixed on 2026-12-29.
 - [x] Fix comments with the wrong number, such as `DPT_8006` (8.005). The number, name and use of
   all 204 datapoint types were compared with 03_07_02 v02.02.01. Fixed on 2026-12-29.
+- [x] Compare sizes, units, factors, ranges and texts with the KNX master data (project/23, version 340).
+  The texts of 1.1200 and 1.1201 were swapped, and 14.024 and code 2 of 20.105 were wrong. Fixed on
+  2026-12-31. 1.1200 and 1.1201 are only in 03_07_02 (p. 211), not in the master data.
 
 ## 6. Tests
 
