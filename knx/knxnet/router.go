@@ -118,7 +118,8 @@ type RoutingBusy struct {
 	// Time to wait
 	WaitTime time.Duration
 
-	// If set to 0x00, must pause sending
+	// 0 means that all devices must pause sending. This also applies to other values, unless a device
+	// is able to interpret them.
 	Control uint16
 }
 
@@ -155,8 +156,11 @@ func (rl *RoutingBusy) Unpack(data []byte) (n uint, err error) {
 		return
 	}
 
-	// The length is not validated: the structure has 6 bytes, but the example in 6.3 of the
-	// specification contains 4, and devices may have adopted it.
+	// The structure has 6 bytes, but the example in 6.3 of the specification contains 4, and devices
+	// may have adopted it.
+	if length != 6 && length != 4 {
+		return n, errors.New("length header is neither 6 nor 4")
+	}
 
 	rl.WaitTime = time.Duration(waitTime) * time.Millisecond
 

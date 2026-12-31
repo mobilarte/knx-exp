@@ -31,7 +31,7 @@ issues are listed in [TODO.md](TODO.md).
 
 - A tunnel no longer ends if the gateway has no contact to the KNX bus while reconnecting (error 27h). It
   tries again until `ReconnectTimeout`.
-- `RoutingLost` with a wrong structure length is rejected.
+- `RoutingLost` and `RoutingBusy` with a wrong structure length are rejected.
 - DPT 14.072 used macrons instead of minus signs in its unit. It is now `W m⁻¹ K⁻¹`,
   in both `Unit()` and `String()`. Adjust code that compares the old text.
 - DPT 13.1201 printed two spaces before the unit.

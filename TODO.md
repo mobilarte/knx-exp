@@ -191,9 +191,9 @@ Fixed on 2026-12-28, see `types_values_test.go` and `groups_check_test.go`.
   allows several, such as KNX addresses (03_08_07, p. 8 and 9).
 - [ ] `Selector.Set(false, nil)` creates selector type 0, which 03_08_07 does not define
   (p. 9). Return an error or document it.
-- [ ] Resolve the length checks marked TODO in `knxnet/router.go`. `RoutingLost` has
-  length 4. For `RoutingBusy`, accept 4 and 6: the frame has 6 bytes, but the example in
-  03_08_05 (p. 19) says 4.
+- [x] Resolve the length checks marked TODO in `knxnet/router.go`. `RoutingLost` has
+  length 4. `RoutingBusy` accepts 4 and 6: the frame has 6 bytes, but the example in
+  03_08_05 (p. 19) says 4. [xknx](https://github.com/XKNX/xknx) only accepts 6. Fixed on 2026-12-31.
 - [x] `util.Logger` was an unsynchronised global. It is replaced by `util.SetLogger`, which can
   be called at any time. Fixed on 2026-12-29.
 - [x] Fix comments with the wrong number, such as `DPT_8006` (8.005). The number, name and use of
@@ -372,8 +372,8 @@ Compared on 2026-12-31: 03_06_03 EMI/IMI v01.04.02, 03_08_02 Core v01.06.02, 03_
 v01.07.01, 03_08_05 Routing v01.05.02 and 03_08_07 Diagnosis v01.02.02. Nothing in them breaks our
 code. Sections above still refer to the versions of that time.
 
-- [x] Check the structure length of `RoutingLost`, it is always 4. `RoutingBusy` stays unchecked: the
-  figure says 6, the example 4.
+- [x] Check the structure length of `RoutingLost`, it is always 4. `RoutingBusy` can have 6 as in
+  the figure or 4 as in the example, see section 5.
 - [x] Add the error codes 28h, 2Dh and 2Eh.
 - [x] Request a specific individual address when connecting (extended CRI, Tunnelling 5.4.3.2), see
   `TunnelConfig.IndividualAddr`. Only for gateways with version 2 of the tunnelling service. An ABB

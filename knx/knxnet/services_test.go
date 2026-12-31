@@ -217,6 +217,9 @@ func TestRouting_StructureLength(t *testing.T) {
 		{"lost 0", &RoutingLost{}, []byte{0, 0, 0, 5}, false},
 		{"busy 6", &RoutingBusy{}, []byte{6, 0, 0, 100, 0, 0}, true},
 		{"busy 4", &RoutingBusy{}, []byte{4, 0, 0, 100, 0, 0}, true},
+		{"busy 8", &RoutingBusy{}, []byte{8, 0, 0, 100, 0, 0}, false},
+		{"busy 0", &RoutingBusy{}, []byte{0, 0, 0, 100, 0, 0}, false},
+		{"busy, truncated", &RoutingBusy{}, []byte{6, 0, 0, 100, 0}, false},
 	}
 
 	for _, test := range tests {
