@@ -35,7 +35,8 @@ type TunnelConfig struct {
 	// ReconnectTimeout limits the time for reconnecting to the gateway after the connection has been
 	// lost. If it is reached, the tunnel terminates. A negative value means that there is no limit.
 	// The tunnel also terminates if the gateway refuses the new connection, unless the reason is
-	// temporary: no free connection, or no contact to the KNX bus.
+	// temporary: no free connection, no contact to the KNX bus, or the requested individual address is
+	// still in use.
 	ReconnectTimeout time.Duration
 
 	// SendLocalAddress specifies if local address should be sent on connection request.
@@ -43,6 +44,13 @@ type TunnelConfig struct {
 
 	// UseTCP configures whether to connect to the gateway using TCP.
 	UseTCP bool
+
+	// IndividualAddr requests a specific individual address for the tunnel. It must be one of the
+	// tunnelling addresses of the gateway, which has to support version 2 of the tunnelling service.
+	// Older gateways may refuse the request, not respond, or assign another address. In the last case,
+	// the connection is closed and NewTunnel returns ErrOtherIndividualAddr. If it is zero, the gateway
+	// selects a free address.
+	IndividualAddr cemi.IndividualAddr
 }
 
 // DefaultTunnelConfig is a good default configuration for a Tunnel client.
@@ -73,6 +81,9 @@ type tunnelLink struct {
 	sock    knxnet.Socket
 	channel uint8
 	control knxnet.HostInfo
+
+	// Individual address that the gateway has assigned.
+	addr cemi.IndividualAddr
 
 	// Data endpoint of the gateway. If it is nil, the control endpoint is used.
 	data *net.UDPAddr
@@ -208,6 +219,9 @@ type Tunnel struct {
 	link   *tunnelLink
 	up     chan struct{}
 
+	// Individual address of the current or last connection, protected by linkMu.
+	addr cemi.IndividualAddr
+
 	// Only one request may be sent at a time.
 	seqMu sync.Mutex
 
@@ -241,6 +255,7 @@ func NewTunnel(gatewayAddr string, layer knxnet.TunnelLayer, config TunnelConfig
 	}
 
 	client.link = link
+	client.addr = link.addr
 
 	ctx, cancel := context.WithCancel(context.Background())
 	client.cancel = cancel
@@ -261,6 +276,16 @@ func (conn *Tunnel) Close() {
 // the tunnel is closed, or when the connection is lost and reconnecting fails.
 func (conn *Tunnel) Inbound() <-chan cemi.Message {
 	return conn.inbound
+}
+
+// IndividualAddr returns the individual address that the gateway has assigned to the tunnel. It can
+// change when the tunnel reconnects; until then, the last one is returned. It is zero if the gateway
+// did not report an address.
+func (conn *Tunnel) IndividualAddr() cemi.IndividualAddr {
+	conn.linkMu.Lock()
+	defer conn.linkMu.Unlock()
+
+	return conn.addr
 }
 
 // Send relays a tunnel request to the gateway with the given contents. While the tunnel is
@@ -335,6 +360,10 @@ var ErrResponseTimeout = errors.New("response timeout reached")
 // ErrConnectionLost is returned if the connection ended before the gateway confirmed the request.
 var ErrConnectionLost = errors.New("connection to the gateway has been lost")
 
+// ErrOtherIndividualAddr is returned if the gateway did not assign the individual address that has been
+// requested with TunnelConfig.IndividualAddr.
+var ErrOtherIndividualAddr = errors.New("gateway did not assign the requested individual address")
+
 func (conn *Tunnel) hostInfo(sock knxnet.Socket) (knxnet.HostInfo, error) {
 	addr := sock.LocalAddr()
 	if conn.config.SendLocalAddress && !conn.config.UseTCP {
@@ -357,6 +386,7 @@ func (conn *Tunnel) setLink(link *tunnelLink) {
 	defer conn.linkMu.Unlock()
 
 	conn.link = link
+	conn.addr = link.addr
 	close(conn.up)
 }
 
@@ -466,8 +496,14 @@ func (conn *Tunnel) connect(ctx context.Context) (*tunnelLink, error) {
 	return link, nil
 }
 
+// isTemporary checks if a gateway may accept the connection later. After a connection loss, the
+// requested individual address stays in use until the gateway has released the old channel.
+func isTemporary(code knxnet.ErrCode) bool {
+	return code == knxnet.ErrKNXConnection || code == knxnet.ErrConnectionInUse
+}
+
 // reconnect tries to establish a new connection until the reconnect timeout is reached or the
-// gateway denies the connection. A gateway without contact to the bus is asked again.
+// gateway denies the connection for a reason that is not temporary.
 func (conn *Tunnel) reconnect(ctx context.Context) (*tunnelLink, error) {
 	if conn.config.ReconnectTimeout > 0 {
 		var cancel context.CancelFunc
@@ -482,7 +518,7 @@ func (conn *Tunnel) reconnect(ctx context.Context) (*tunnelLink, error) {
 			return link, nil
 		}
 
-		if code, denied := errors.AsType[knxnet.ErrCode](err); denied && code != knxnet.ErrKNXConnection {
+		if code, denied := errors.AsType[knxnet.ErrCode](err); denied && !isTemporary(code) {
 			return nil, err
 		}
 
@@ -536,6 +572,8 @@ func (conn *Tunnel) requestConn(ctx context.Context, sock knxnet.Socket) (*tunne
 		Layer:   conn.layer,
 		Control: control,
 		Tunnel:  control,
+
+		IndividualAddr: conn.config.IndividualAddr,
 	}
 
 	// Send the initial request.
@@ -573,7 +611,15 @@ func (conn *Tunnel) requestConn(ctx context.Context, sock knxnet.Socket) (*tunne
 				// Connection has been established.
 				case knxnet.NoError:
 					link := newTunnelLink(sock, res.Channel, control)
+					link.addr = res.IndividualAddr
 					link.setDataEndpoint(res.Control)
+
+					if req.IndividualAddr != 0 && link.addr != req.IndividualAddr {
+						conn.requestDisc(link)
+
+						return nil, fmt.Errorf("%w: requested %v, got %v",
+							ErrOtherIndividualAddr, req.IndividualAddr, link.addr)
+					}
 
 					return link, nil
 

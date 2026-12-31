@@ -70,9 +70,13 @@ func serviceTests() []serviceTest {
 			slices.Concat(udpData, tcpData, []byte{4, 4, 0x80, 0}), 0,
 		},
 		{
-			// The connection response data block is ignored.
-			"connection response", &ConnRes{Channel: 7, Control: udp},
-			slices.Concat([]byte{7, 0}, udpData, []byte{4, 4, 0, 0}), 4,
+			"connection request, address",
+			&ConnReq{Control: udp, Tunnel: tcp, Layer: TunnelLayerData, IndividualAddr: 0x11fa},
+			slices.Concat(udpData, tcpData, []byte{6, 4, 2, 0, 0x11, 0xfa}), 0,
+		},
+		{
+			"connection response", &ConnRes{Channel: 7, Control: udp, IndividualAddr: 0x11fa},
+			slices.Concat([]byte{7, 0}, udpData, []byte{4, 4, 0x11, 0xfa}), 0,
 		},
 		{"connection response, busy", &ConnRes{Status: ErrNoMoreConnections}, []byte{0, 0x24}, 0},
 		{
@@ -234,6 +238,33 @@ func TestErrCode_TunnellingV2(t *testing.T) {
 	for code, want := range tests {
 		if got := code.String(); got != want {
 			t.Errorf("Got %q for %#x, want %q", got, uint8(code), want)
+		}
+	}
+}
+
+// Connections must not fail because of the response data block, as the tunnel works without it.
+func TestConnRes_DataBlock(t *testing.T) {
+	head := []byte{7, 0, 8, 1, 192, 0, 2, 1, 0x0e, 0x57}
+
+	for _, block := range [][]byte{nil, {4}, {4, 4, 0x11}, {2, 3}, {4, 3, 0x11, 0xfa}, {0, 0, 0x11, 0xfa}} {
+		// A reused structure must not keep the old address.
+		res := ConnRes{IndividualAddr: 0x1101}
+		if _, err := res.Unpack(slices.Concat(head, block)); err != nil {
+			t.Errorf("Unexpected error for block % x: %v", block, err)
+		}
+
+		if res.Channel != 7 || res.Control.Port != 3671 || res.IndividualAddr != 0 {
+			t.Errorf("Got %+v for block % x", res, block)
+		}
+	}
+}
+
+func TestConnReq_InvalidRequestInfo(t *testing.T) {
+	head := bytes.Repeat([]byte{8, 1, 0, 0, 0, 0, 0, 0}, 2)
+
+	for _, info := range [][]byte{{5, 4, 2, 0, 0x11}, {6, 4, 2, 0}, {6, 4, 2, 0, 0x11}, {6, 3, 2, 0, 0x11, 0xfa}} {
+		if _, err := new(ConnReq).Unpack(slices.Concat(head, info)); err == nil {
+			t.Errorf("No error for % x", info)
 		}
 	}
 }

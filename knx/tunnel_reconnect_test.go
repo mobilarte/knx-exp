@@ -3,6 +3,7 @@
 package knx
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"io"
@@ -21,6 +22,9 @@ type testRequest struct {
 
 	// Number of the connection the packet belongs to, starting at 1. It is also used as channel.
 	link int
+
+	// The complete packet.
+	frame []byte
 
 	// Channel and sequence number, if the packet contains them.
 	channel, seqNumber uint8
@@ -47,6 +51,7 @@ func (gw *testGateway) handle(frame []byte, send func(res knxnet.ServicePackable
 
 	req := testRequest{
 		service: knxnet.ServiceID(binary.BigEndian.Uint16(frame[2:])),
+		frame:   bytes.Clone(frame),
 		send:    send,
 		close:   closeConn,
 	}
@@ -596,8 +601,8 @@ func TestTunnel_ForeignDataEndpoint(t *testing.T) {
 	}
 }
 
-// While reconnecting, a gateway without contact to the bus must be asked again. Other refusals are
-// final, and so is any refusal of the first connection.
+// While reconnecting, the tunnel must ask again after a temporary refusal. Other refusals are final,
+// and so is any of these refusals of the first connection.
 func TestTunnel_ReconnectRefused(t *testing.T) {
 	config := TunnelConfig{ResendInterval: 20 * time.Millisecond, ReconnectTimeout: 5 * time.Second}
 
@@ -620,15 +625,20 @@ func TestTunnel_ReconnectRefused(t *testing.T) {
 		return gw, tunnel
 	}
 
-	t.Run("KNX connection", func(t *testing.T) {
-		gw, tunnel := dial(t, knxnet.ErrKNXConnection)
+	for name, status := range map[string]knxnet.ErrCode{
+		"KNX connection": knxnet.ErrKNXConnection,
+		"address in use": knxnet.ErrConnectionInUse,
+	} {
+		t.Run(name, func(t *testing.T) {
+			gw, tunnel := dial(t, status)
 
-		waitUntil(t, "reconnect", func() bool { return len(gw.find(knxnet.ConnReqService)) == 5 })
+			waitUntil(t, "reconnect", func() bool { return len(gw.find(knxnet.ConnReqService)) == 5 })
 
-		if err := tunnel.Send(testTelegram()); err != nil {
-			t.Errorf("Unexpected error: %v", err)
-		}
-	})
+			if err := tunnel.Send(testTelegram()); err != nil {
+				t.Errorf("Unexpected error: %v", err)
+			}
+		})
+	}
 
 	t.Run("connection type", func(t *testing.T) {
 		gw, tunnel := dial(t, knxnet.ErrConnectionType)
@@ -658,4 +668,99 @@ func TestTunnel_ReconnectRefused(t *testing.T) {
 			t.Errorf("Got error %v, want %v", err, knxnet.ErrCode(knxnet.ErrKNXConnection))
 		}
 	})
+}
+
+// The tunnel reports the address that the gateway has assigned, also after reconnecting.
+func TestTunnel_IndividualAddr(t *testing.T) {
+	gw := newTestGatewayUDP(t, func(req testRequest) bool {
+		if req.service != knxnet.ConnReqService {
+			return false
+		}
+
+		req.send(&knxnet.ConnRes{
+			Channel:        uint8(req.link),
+			Control:        knxnet.HostInfo{Protocol: knxnet.UDP4},
+			IndividualAddr: cemi.NewIndividualAddr3(1, 1, uint8(req.link)),
+		})
+
+		return true
+	})
+	tunnel := dialTestGateway(t, gw, TunnelConfig{ResendInterval: 20 * time.Millisecond})
+
+	if got, want := tunnel.IndividualAddr(), cemi.NewIndividualAddr3(1, 1, 1); got != want {
+		t.Errorf("Got address %v, want %v", got, want)
+	}
+
+	first := gw.find(knxnet.ConnReqService)[0]
+	if size := len(first.frame); size != 26 {
+		t.Errorf("Connection request without address has %d bytes, want 26", size)
+	}
+
+	first.send(&knxnet.DiscReq{Channel: 1})
+
+	waitUntil(t, "new address", func() bool {
+		return tunnel.IndividualAddr() == cemi.NewIndividualAddr3(1, 1, 2)
+	})
+}
+
+// A requested address must be part of every connection request.
+func TestTunnel_RequestIndividualAddr(t *testing.T) {
+	config := TunnelConfig{
+		ResendInterval: 20 * time.Millisecond,
+		IndividualAddr: cemi.NewIndividualAddr3(1, 1, 1), // assigned by the test gateway
+	}
+
+	gw := newTestGatewayUDP(t, nil)
+	dialTestGateway(t, gw, config)
+
+	gw.find(knxnet.ConnReqService)[0].send(&knxnet.DiscReq{Channel: 1})
+	waitUntil(t, "reconnect", func() bool { return len(gw.find(knxnet.ConnReqService)) == 2 })
+
+	for _, req := range gw.find(knxnet.ConnReqService) {
+		if info := req.frame[22:]; !bytes.Equal(info, []byte{6, 4, 2, 0, 0x11, 0x01}) {
+			t.Errorf("Got request information % x", info)
+		}
+	}
+
+	// The reason must be visible if the gateway refuses the first connection.
+	used := newTestGatewayUDP(t, func(req testRequest) bool {
+		req.send(&knxnet.ConnRes{Status: knxnet.ErrConnectionInUse})
+		return true
+	})
+
+	_, err := NewTunnel(used.address, knxnet.TunnelLayerData, config)
+	if !errors.Is(err, knxnet.ErrCode(knxnet.ErrConnectionInUse)) {
+		t.Errorf("Got error %v, want %v", err, knxnet.ErrCode(knxnet.ErrConnectionInUse))
+	}
+}
+
+// Older gateways ignore the requested address. The channel must be released then.
+func TestTunnel_OtherIndividualAddr(t *testing.T) {
+	config := TunnelConfig{IndividualAddr: cemi.NewIndividualAddr3(1, 1, 250)}
+
+	for name, newGateway := range map[string]func(*testing.T, func(testRequest) bool) *testGateway{
+		"UDP": newTestGatewayUDP,
+		"TCP": newTestGatewayTCP,
+	} {
+		t.Run(name, func(t *testing.T) {
+			gw := newGateway(t, nil)
+			config.UseTCP = name == "TCP"
+
+			tunnel, err := NewTunnel(gw.address, knxnet.TunnelLayerData, config)
+			if !errors.Is(err, ErrOtherIndividualAddr) {
+				t.Errorf("Got error %v, want %v", err, ErrOtherIndividualAddr)
+			}
+
+			if err == nil {
+				tunnel.Close()
+				return
+			}
+
+			waitUntil(t, "disconnect request", func() bool { return len(gw.find(knxnet.DiscReqService)) == 1 })
+
+			if req := gw.find(knxnet.DiscReqService)[0]; req.channel != 1 {
+				t.Errorf("Got disconnect request for channel %d, want 1", req.channel)
+			}
+		})
+	}
 }

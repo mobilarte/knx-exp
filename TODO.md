@@ -220,8 +220,8 @@ Fixed on 2026-12-28, see `types_values_test.go` and `groups_check_test.go`.
 - [x] Add pack/unpack round trips for every registered DPT, see `roundtrip_test.go`. New types are covered
   automatically. The values of all numeric types are also compared with a separate decoder, because
   a round trip does not notice an error that `Pack` and `Unpack` have in common.
-- [ ] `ConnRes` ignores the last four bytes, the connection response data block. It contains the individual
-  address that the gateway has assigned to the tunnel. `Pack` always sends 0.0.0.
+- [x] `ConnRes` ignored the last four bytes, the connection response data block. It contains the individual
+  address that the gateway has assigned to the tunnel. Fixed on 2026-12-31, see `Tunnel.IndividualAddr`.
 - [x] Test the router's reaction to `RoutingBusy`.
 - [x] Test the sockets over loopback: short lengths, closing, no reader.
 - [ ] Add captured frames from real devices for search, description and diagnostics.
@@ -347,7 +347,8 @@ There is also a Dependabot pull request (#5) for `golang.org/x/net` v0.55.0. We 
   not available either. As a first step, add an `Err()` method or a callback to the configuration,
   without a dependency on Prometheus.
 - [x] **Reconnecting ended if the gateway denied the connection** (#7), even if `ReconnectTimeout` is
-  negative (no limit). Fixed on 2026-12-31 for 27h, no contact to the bus. Other codes except "no more
+  negative (no limit). Fixed on 2026-12-31 for 27h, no contact to the bus, and 2Eh, requested address
+  still in use. Other codes except "no more
   connections" still end the tunnel, which is now documented. They want to try until it is closed.
 - [ ] Reconnect attempts have a fixed pause of `ResendInterval` (#7). They plan an increasing, limited
   pause with a random part. This is useful without a time limit, or with many clients.
@@ -374,8 +375,10 @@ code. Sections above still refer to the versions of that time.
 - [x] Check the structure length of `RoutingLost`, it is always 4. `RoutingBusy` stays unchecked: the
   figure says 6, the example 4.
 - [x] Add the error codes 28h, 2Dh and 2Eh.
-- [ ] Request a specific individual address when connecting (extended CRI, Tunnelling 5.4.3.2). Only for
-  gateways with version 2 of the tunnelling service. See also the assigned address in section 6.
+- [x] Request a specific individual address when connecting (extended CRI, Tunnelling 5.4.3.2), see
+  `TunnelConfig.IndividualAddr`. Only for gateways with version 2 of the tunnelling service. An ABB
+  IPR/S with version 1 ignores the request and assigns its own address, `NewTunnel` then returns an error.
+  Not yet tested with version 2.
 - [ ] Extended search, 020Bh and 020Ch (Core 7.6.3 and 7.6.4), with filters for programming mode, MAC
   address and service. The response can contain two new DIBs: 07h lists the tunnels with their address and
   whether they are free, 08h has the bus status and the maximum APDU length.

@@ -6,6 +6,7 @@ package knxnet
 import (
 	"errors"
 
+	"github.com/mobilarte/knx-exp/knx/cemi"
 	"github.com/mobilarte/knx-exp/knx/util"
 )
 
@@ -23,11 +24,18 @@ const (
 	TunnelLayerBusmon TunnelLayer = 0x80
 )
 
+// tunnelConnection is the connection type for tunnelling.
+const tunnelConnection = 4
+
 // A ConnReq requests a connection to a gateway.
 type ConnReq struct {
 	Control HostInfo
 	Tunnel  HostInfo
 	Layer   TunnelLayer
+
+	// Individual address to use for the tunnel. If it is zero, the gateway selects one. Otherwise, the
+	// extended request information is sent, which requires version 2 of the tunnelling service.
+	IndividualAddr cemi.IndividualAddr
 }
 
 // Service returns the service identifier for connection requests.
@@ -38,7 +46,11 @@ func (ConnReq) Service() ServiceID {
 var hostInfoSize = HostInfo{}.Size()
 
 // Size returns the packed size.
-func (ConnReq) Size() uint {
+func (req ConnReq) Size() uint {
+	if req.IndividualAddr != 0 {
+		return 2*hostInfoSize + 6
+	}
+
 	return 2*hostInfoSize + 4
 }
 
@@ -48,9 +60,14 @@ func (req *ConnReq) Pack(buffer []byte) {
 
 	buffer = buffer[2*hostInfoSize:]
 	buffer[0] = 4
-	buffer[1] = 4
+	buffer[1] = tunnelConnection
 	buffer[2] = byte(req.Layer)
 	buffer[3] = 0
+
+	if req.IndividualAddr != 0 {
+		buffer[0] = 6
+		util.Pack(buffer[4:], uint16(req.IndividualAddr))
+	}
 }
 
 // Unpack parses the given service payload in order to initialize the structure.
@@ -64,12 +81,20 @@ func (req *ConnReq) Unpack(data []byte) (n uint, err error) {
 		return
 	}
 
-	if length != 4 {
-		return n, errors.New("invalid connection request info structure length")
+	if connType != tunnelConnection {
+		return n, errors.New("invalid connection type")
 	}
 
-	if connType != 4 {
-		return n, errors.New("invalid connection type")
+	switch length {
+	case 4:
+		req.IndividualAddr = 0
+	case 6:
+		var m uint
+
+		m, err = util.Unpack(data[n:], (*uint16)(&req.IndividualAddr))
+		n += m
+	default:
+		return n, errors.New("invalid connection request info structure length")
 	}
 
 	return
@@ -80,6 +105,10 @@ type ConnRes struct {
 	Channel uint8
 	Status  ErrCode
 	Control HostInfo
+
+	// Individual address that the gateway has assigned to the tunnel. It is zero if the response does
+	// not contain one.
+	IndividualAddr cemi.IndividualAddr
 }
 
 // Service returns the service identifier for connection responses.
@@ -99,7 +128,8 @@ func (res *ConnRes) Size() uint {
 // Pack assembles the service payload in the given buffer.
 func (res *ConnRes) Pack(buffer []byte) {
 	if res.Status == 0 {
-		util.PackSome(buffer, res.Channel, uint8(0), &res.Control, []byte{4, 4, 0, 0})
+		block := []byte{4, tunnelConnection}
+		util.PackSome(buffer, res.Channel, uint8(0), &res.Control, block, uint16(res.IndividualAddr))
 	} else {
 		util.PackSome(buffer, res.Channel, uint8(res.Status))
 	}
@@ -115,8 +145,19 @@ func (res *ConnRes) Unpack(data []byte) (n uint, err error) {
 	if res.Status == 0 {
 		var m uint
 
-		m, err = res.Control.Unpack(data[2:])
+		m, err = res.Control.Unpack(data[n:])
 		n += m
+
+		if err != nil {
+			return
+		}
+
+		// The tunnel works without the address, so a missing or unknown data block is not an error.
+		res.IndividualAddr = 0
+		if block := data[n:]; len(block) >= 4 && block[0] == 4 && block[1] == tunnelConnection {
+			m, err = util.Unpack(block[2:], (*uint16)(&res.IndividualAddr))
+			n += 2 + m
+		}
 	}
 
 	return
