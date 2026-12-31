@@ -12,6 +12,10 @@ issues are listed in [TODO.md](TODO.md).
   in time. `String()` now includes the date, and `Pack` sends it. To send only the time, leave `Date`
   empty or set `NY`, `ND` and `NDOW`. Before, `Pack` ignored `Date` if `SP24` was set.
 
+### Added
+
+- `RoutingLost` and `RoutingBusy` can be packed, so they can now be sent with `RouterSocket.Send`.
+
 ### Fixed
 
 - DPT 14.072 used macrons instead of minus signs in its unit. It is now `W m⁻¹ K⁻¹`,

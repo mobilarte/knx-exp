@@ -140,6 +140,10 @@ func FuzzUnpack(f *testing.F) {
 		f.Add(AllocAndPack(tt.srv))
 	}
 
+	for _, tt := range serviceTests() {
+		f.Add(AllocAndPack(tt.srv))
+	}
+
 	f.Fuzz(func(_ *testing.T, data []byte) {
 		// Fix the total length, otherwise most inputs are rejected right away.
 		if len(data) >= 6 && len(data) <= 0xffff {

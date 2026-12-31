@@ -212,8 +212,12 @@ Fixed on 2026-12-28, see `types_values_test.go` and `groups_check_test.go`.
 - [x] Add a fuzz test for `knxnet.Unpack` (`FuzzUnpack`). It also reaches
   `cemi.Unpack` through routing and tunnelling packets.
 - [x] Run `FuzzUnpack` in CI for a short time. It runs for 60 s in its own job.
-- [ ] Add pack/unpack round trips for every service and every registered DPT. The
-  DPT tests mostly check `Unpack` and `String()`, which hid the scaling errors.
+- [x] Add pack/unpack round trips for every service, see `services_test.go` and `pack_test.go`. A test
+  fails if a new service has none. `RoutingLost` and `RoutingBusy` could not be packed before.
+- [ ] Add pack/unpack round trips for every registered DPT. The DPT tests mostly check `Unpack`
+  and `String()`, which hid the scaling errors.
+- [ ] `ConnRes` ignores the last four bytes, the connection response data block. It contains the individual
+  address that the gateway has assigned to the tunnel. `Pack` always sends 0.0.0.
 - [x] Test the router's reaction to `RoutingBusy`.
 - [x] Test the sockets over loopback: short lengths, closing, no reader.
 - [ ] Add captured frames from real devices for search, description and diagnostics.

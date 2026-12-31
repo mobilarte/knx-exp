@@ -5,6 +5,7 @@ package knxnet
 
 import (
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/mobilarte/knx-exp/knx/cemi"
@@ -81,6 +82,16 @@ func (RoutingLost) Service() ServiceID {
 	return RoutingLostService
 }
 
+// Size returns the packed size.
+func (RoutingLost) Size() uint {
+	return 4
+}
+
+// Pack assembles the service payload in the given buffer.
+func (rl *RoutingLost) Pack(buffer []byte) {
+	util.PackSome(buffer, uint8(rl.Size()), uint8(rl.Status), rl.Count)
+}
+
 // Unpack parses the given service payload in order to initialize the structure.
 func (rl *RoutingLost) Unpack(data []byte) (uint, error) {
 	var length uint8
@@ -104,6 +115,19 @@ type RoutingBusy struct {
 // Service returns the service identifiers for routing busy indication.
 func (RoutingBusy) Service() ServiceID {
 	return RoutingBusyService
+}
+
+// Size returns the packed size.
+func (RoutingBusy) Size() uint {
+	return 6
+}
+
+// Pack assembles the service payload in the given buffer. The wait time is sent in milliseconds and
+// limited to 65535 ms.
+func (rl *RoutingBusy) Pack(buffer []byte) {
+	waitTime := min(max(rl.WaitTime.Milliseconds(), 0), math.MaxUint16)
+
+	util.PackSome(buffer, uint8(rl.Size()), uint8(rl.Status), uint16(waitTime), rl.Control)
 }
 
 // Unpack parses the given service payload in order to initialize the structure.
