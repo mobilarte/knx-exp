@@ -166,6 +166,12 @@ func TestDPT_19001_Unpack(t *testing.T) {
 		{"no year", []byte{0, 0, 2, 29, 0, 0, 0, 0x34, 0}, date(0, 2, 29, 0, 0, 0), "02/29 00:00:00", nil},
 		{"no time", []byte{0, 124, 2, 29, 4 << 5, 0, 0, 0x42, 0}, date(2024, 2, 29, 0, 0, 0), "2024/02/29", nil},
 		{"fault", []byte{0, 0, 0, 0, 0, 0, 0, 0x84, 0}, date(1900, 1, 1, 0, 0, 0), "1900/01/01 00:00:00", nil},
+		{"end of day", []byte{0, 126, 12, 30, 3<<5 | 24, 0, 0, 0x40, 0x80}, date(2026, 12, 30, 0, 0, 0),
+			"2026/12/30 24:00:00", nil},
+		{"end of Sunday", []byte{0, 124, 3, 3, 7<<5 | 24, 0, 0, 0, 0}, date(2024, 3, 3, 0, 0, 0),
+			"2024/03/03 24:00:00", nil},
+		{"end of day, no year", []byte{0, 0, 2, 29, 24, 0, 0, 0x34, 0}, date(0, 2, 29, 0, 0, 0), "02/29 24:00:00", nil},
+		{"24:00 only", []byte{0, 0, 0, 0, 24, 0, 0, 0x3C, 0}, date(0, 1, 1, 0, 0, 0), "24:00:00", nil},
 		{"no leap year", []byte{0, 123, 2, 29, 0, 0, 0, 0, 0}, time.Time{}, "", ErrOutOfRange},
 		{"month 0", []byte{0, 124, 0, 1, 0, 0, 0, 0, 0}, time.Time{}, "", ErrOutOfRange},
 		{"hour 25", []byte{0, 124, 1, 1, 25, 0, 0, 0, 0}, time.Time{}, "", ErrOutOfRange},
@@ -193,7 +199,8 @@ func TestDPT_19001_Unpack(t *testing.T) {
 
 			// Otherwise, a received value can be sent again without changes.
 			packed := d.Pack()
-			if !bytes.Equal(packed[4:], test.data[4:]) {
+			if !bytes.Equal(packed[4:], test.data[4:]) || (!d.NY && packed[1] != test.data[1]) ||
+				(!d.ND && !bytes.Equal(packed[2:4], test.data[2:4])) {
 				t.Errorf("Got % x after packing, want % x", packed, test.data)
 			}
 		})
@@ -217,7 +224,8 @@ func TestDPT_19001_Pack(t *testing.T) {
 		{"working Sunday", DPT_19001{Date: sunday, WD: true}, 7, 0x40},
 		{"summer time", DPT_19001{Date: sunday, SUTI: true}, 7, 0x01},
 		{"other day", DPT_19001{Date: monday, DayOfWeek: 6}, 6, 0},
-		{"24:00", DPT_19001{Date: monday, SP24: true}, 0, 0x1C},
+		{"end of Monday", DPT_19001{Date: monday, SP24: true}, 1, 0x40},
+		{"24:00 only", DPT_19001{SP24: true}, 0, 0x1C},
 	}
 
 	for _, test := range tests {

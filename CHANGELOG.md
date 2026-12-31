@@ -5,6 +5,13 @@ issues are listed in [TODO.md](TODO.md).
 
 ## Unreleased
 
+### Check before upgrading
+
+- **DPT 19.001 with the time 24:00:00 keeps its date.** `Unpack` sets `Date` to 00:00:00 of the
+  received day, together with `SP24`. Before, `Date` was the next day. Add one day to get the point
+  in time. `String()` now includes the date, and `Pack` sends it. To send only the time, leave `Date`
+  empty or set `NY`, `ND` and `NDOW`. Before, `Pack` ignored `Date` if `SP24` was set.
+
 ### Fixed
 
 - DPT 14.072 used macrons instead of minus signs in its unit. It is now `W m⁻¹ K⁻¹`,

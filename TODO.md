@@ -240,3 +240,117 @@ Fixed on 2026-12-28, see `types_values_test.go` and `groups_check_test.go`.
 3. DPT 9.x, 5.x and 8.x, with round-trip tests.
 4. Socket shutdown, then tunnel reconnect.
 5. The rest.
+
+## 8. Comparison with chr-fritz/knx-go
+
+Compared on 2026-12-31: [chr-fritz/knx-go](https://github.com/chr-fritz/knx-go) at `b502038`
+(one commit after v0.1.0) with this repository at `3aed1e4`. Everything here is [by reading]. Their
+code and tests were not run.
+
+It is a new fork of vapourismo/knx-go, which we are based on as well. Apart from the new module name,
+only five of its commits change code or tests, all from 2026-12-30. There is no bug fix in it that we lack.
+
+### Their fixes, compared to ours
+
+| Their change | Here |
+|--------------|------|
+| Lengths of DIBs, additional info, application data and `ConnRes` are checked | Done |
+| Manufacturer DIB loses its last two bytes | Done, section 1 |
+| TCP frame with a total length below 6 closes the connection | Done, section 1 |
+| `UnpackString` checks the length | Done |
+| 28.001 rejects data shorter than 2 bytes | Done, and the terminating zero is checked |
+| 19.001 added | Exists, with a different API, see below |
+| 9.x tests round explicitly, because they failed on arm64 | Not needed, our tests do not use this pattern |
+
+### Worth adopting
+
+- [x] **19.001 lost the date of "24:00:00"** [confirmed]. If a telegram contained a date and 24:00:00,
+  `Unpack` moved `Date` to the next day, `String()` printed only the time, and `Pack` marked the date
+  as not valid. Fixed on 2026-12-31: `Date` is the day of the telegram, and `SP24` marks its end.
+- [ ] Add the cases of their `malformed_test.go` that we lack, as normal tests or as seeds for
+  `FuzzUnpack`. It runs each frame twice: with a slice that ends with the frame, and in a larger
+  buffer like that of a socket. It also mutates valid frames with a fixed seed, which runs with every
+  `go test`. This would help with the open `FuzzUnpack` point in section 6.
+- [x] Add their 19.001 test telegrams, including one that was encoded by Home Assistant. `Unpack` is also
+  compared with a field by field decoder, for all dates and times.
+- [ ] CI: update the actions with Dependabot (`github-actions`). We only do this for `gomod`.
+- [ ] CI: pin the actions to commit hashes instead of tags such as `v6`.
+- [ ] CI: consider CodeQL and the dependency review for pull requests. `govulncheck` covers a part
+  of this already.
+- [ ] CI: they run `push` only for `main` and `feature/*`. Limiting ours to `main` would solve the
+  double runs in section 7.
+- [ ] Consider a workflow that creates a GitHub release for every version tag.
+- [ ] `knxbridge`: they kept `cmd/knxbridge`. Either take it over, adapted to our API, or remove it
+  from `EXAMPLES.md` (section 7).
+
+### Different by design
+
+- **19.001**: their type has one field for each part of the telegram and derives nothing. Ours uses
+  `time.Time` and derives weekday, working day and summer time. Theirs is closer to the telegram,
+  ours is easier to use. `Pack` of an invalid value sends nine zero bytes in theirs.
+- **Slow readers**: they start a goroutine for each waiting message. Nothing is dropped, but memory is
+  not limited and the order is not guaranteed. We queue 64 messages and drop the rest.
+- **Known DIBs**: they keep the types 3 to 5 as raw data, we parse them. If one of them has an
+  unexpected length, we reject the whole description, while they still return the rest.
+- **Go version**: they support Go 1.17 and later and test nine versions, but only on Linux. We require
+  1.27.0 and test on Linux and Windows.
+- **API**: they stay compatible with vapourismo/knx-go, so only the import path changes. We have
+  breaking changes, see `CHANGELOG.md`.
+
+### Only fixed or available here
+
+They still have these problems of the original code. This could be reported to them.
+
+- Tunnel: heartbeat every 10 s with a reconnect after one failure, requests repeated every 500 ms,
+  no reconnect after a socket error, the data endpoint of the server is ignored.
+- Router: the wait after `RoutingBusy` is capped at 50 ms, and messages are always resent after
+  `RoutingLost`.
+- Sockets: the receiver can hang after `Close()`, ends after any read error, and has a buffer of only
+  1024 bytes. `Discover` and `DescribeTunnel` spin if the socket fails, and `DescribeTunnel` returns
+  `nil, nil` on timeout.
+- Datapoint types: 5.001, 5.003, 8.010 and 9.x truncate, 8.003 and 8.004 have the wrong scale, 7.003 and
+  7.004 are not scaled, 28.001 does not check the terminating zero.
+- `util.Logger` is an unsynchronised global.
+
+They have 175 datapoint types, all of which we have too. We have 29 more, among them 2.001, 2.002,
+3.007, 3.008, 5.006, 5.010, 6.001, 9.009, 24.001 and types of 11, 12, 13, 20, 21 and 29. The diagnostic
+and basic configuration services and the parsed DIBs for IP configuration and KNX addresses are also
+only available here.
+
+### Their open issues
+
+Read on 2026-12-31. All six issues were opened on 2026-12-30, and none has comments. The
+state here is [by reading].
+
+| Issue | Here |
+|-------|------|
+| [#7](https://github.com/chr-fritz/knx-go/issues/7) Reconnect after a connection loss | Mostly done, see below |
+| [#8](https://github.com/chr-fritz/knx-go/issues/8) Wrong values and units | Done, but in ms instead of seconds, see below |
+| [#9](https://github.com/chr-fritz/knx-go/issues/9) More datapoint types | Done except for 5.100, 9.031, 14.1201 and most of 20.xxx |
+| [#10](https://github.com/chr-fritz/knx-go/issues/10) Require Go 1.27, update dependencies | Done |
+| [#11](https://github.com/chr-fritz/knx-go/issues/11) Structured logging with `log/slog` | Open, only the data race is fixed |
+| [#12](https://github.com/chr-fritz/knx-go/issues/12) Metrics interface | Open |
+
+There is also a Dependabot pull request (#5) for `golang.org/x/net` v0.55.0. We use v0.65.0.
+
+- [ ] **The application cannot see the state of a tunnel** (#12). A lost connection, a reconnect and
+  messages dropped because of a full queue are only logged. When `Inbound()` is closed, the reason is
+  not available either. As a first step, add an `Err()` method or a callback to the configuration,
+  without a dependency on Prometheus.
+- [ ] **Reconnecting ends if the gateway denies the connection** (#7), even if
+  `ReconnectTimeout` is negative (no limit). They want to try until the tunnel is closed. Decide if some
+  error codes are temporary, for example while a gateway restarts. At least document it.
+- [ ] Reconnect attempts have a fixed pause of `ResendInterval` (#7). They plan an increasing, limited
+  pause with a random part. This is useful without a time limit, or with many clients.
+- [ ] `Send` waits up to `ResponseTimeout` while reconnecting (#7). They want an error at once. Ours is
+  intended and documented, but an option or a `context` parameter could help.
+- [ ] Consider a `*slog.Logger` in `TunnelConfig` and `RouterConfig` (#11): levels, fields, and a separate
+  logger for each connection. We already require a sufficient Go version. It would be a breaking
+  change if `util.SetLogger` is removed.
+- [ ] Check 5.100 (fan stage), 9.031, 14.1201 and the missing 20.xxx enumerations against 03_07_02 or the
+  KNX master data, and add them (#9). They count 350 types in version 334 of the master data.
+
+**7.003, 7.004, 8.003 and 8.004 will differ from theirs** (#8). They plan to return seconds, we return
+milliseconds as in the specification: the raw value 100 of 7.003 is 1 in theirs and 1000 in ours. This
+matters for anyone who switches between the libraries. Their wrong units of 7.006 and 9.023 are correct
+here.

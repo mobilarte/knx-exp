@@ -9,14 +9,14 @@ import (
 )
 
 // DPT_19001 represents DPT 19.001 (G) / DPT_DateTime.
-// Setting the field SP24 = true will produce 24:00:00 as a time only.
-// Used to define time ranges 00:00:00 -> 24:00:00.
-//
 // Pack derives the day of week, the working day and the summer time from Date, unless they are set
 // otherwise. Unpack returns Date in UTC. The parts that are marked as not valid by NY, ND or NT are
 // replaced by those of 0000-01-01 00:00:00.
 type DPT_19001 struct {
 	Date time.Time
+	// SP24 marks the time 24:00:00, the end of the day given by Date. The time of Date is ignored then,
+	// and Unpack sets it to 00:00:00. To get the point in time, add one day. If Date is not set, only
+	// the time is sent. This is used to define time ranges, such as 00:00:00 to 24:00:00.
 	SP24 bool
 	// F is set if the date or time is corrupted. Unpack then accepts values that are out of range.
 	F bool
@@ -50,8 +50,8 @@ func isoWeekday(date time.Time) uint8 {
 func (d DPT_19001) Pack() []byte {
 	var buf = make([]byte, 9)
 
-	if d.SP24 {
-		// The date is not sent.
+	if d.isEndOfDayOnly() {
+		// There is no date to send.
 		d.NY, d.ND, d.NDOW = true, true, true
 		d.WD = false
 		buf[4] = 24
@@ -68,9 +68,13 @@ func (d DPT_19001) Pack() []byte {
 		weekday := d.weekday()
 		d.WD = !d.Holiday && (d.WD || (weekday >= 1 && weekday <= 5))
 
-		buf[4] = weekday<<5 | uint8(d.Date.Hour())
-		buf[5] = uint8(d.Date.Minute())
-		buf[6] = uint8(d.Date.Second())
+		if d.SP24 {
+			buf[4] = weekday<<5 | 24
+		} else {
+			buf[4] = weekday<<5 | uint8(d.Date.Hour())
+			buf[5] = uint8(d.Date.Minute())
+			buf[6] = uint8(d.Date.Second())
+		}
 	}
 
 	if d.F {
@@ -159,8 +163,8 @@ func (d *DPT_19001) Unpack(data []byte) error {
 
 		switch {
 		case h == 24 && m == 0 && s == 0:
+			// In the package time, this would be the next day.
 			value.SP24 = true
-			hour = h
 		case h <= 23 && m <= 59 && s <= 59:
 			hour, minutes, seconds = h, m, s
 		case !value.F || h == 24:
@@ -192,13 +196,13 @@ func (d DPT_19001) Unit() string {
 func (d DPT_19001) IsValid() bool {
 	year := d.Date.Year()
 
-	return d.DayOfWeek <= 7 && (d.SP24 || d.NY || (year >= 1900 && year <= 2155))
+	return d.DayOfWeek <= 7 && (d.isEndOfDayOnly() || d.NY || (year >= 1900 && year <= 2155))
 }
 
 // String returns the valid parts of the date and time. The day of week is only included if there is no
 // date.
 func (d DPT_19001) String() string {
-	if d.SP24 {
+	if d.isEndOfDayOnly() {
 		return "24:00:00"
 	}
 
@@ -217,11 +221,20 @@ func (d DPT_19001) String() string {
 		parts = append(parts, time.Weekday(day%7).String())
 	}
 
-	if !d.NT {
+	switch {
+	case d.NT:
+	case d.SP24:
+		parts = append(parts, "24:00:00")
+	default:
 		parts = append(parts, d.Date.Format("15:04:05"))
 	}
 
 	return strings.Join(parts, " ")
+}
+
+// isEndOfDayOnly returns true for the time 24:00:00 if Date is not set.
+func (d DPT_19001) isEndOfDayOnly() bool {
+	return d.SP24 && !d.NY && d.Date.Year() < 1900
 }
 
 // weekday returns the day of week to be sent, or 0 if it is unknown.
