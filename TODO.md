@@ -211,7 +211,7 @@ Fixed on 2026-12-28, see `types_values_test.go` and `groups_check_test.go`.
 
 - [x] Add a fuzz test for `knxnet.Unpack` (`FuzzUnpack`). It also reaches
   `cemi.Unpack` through routing and tunnelling packets.
-- [ ] Run `FuzzUnpack` in CI for a short time.
+- [x] Run `FuzzUnpack` in CI for a short time. It runs for 60 s in its own job.
 - [ ] Add pack/unpack round trips for every service and every registered DPT. The
   DPT tests mostly check `Unpack` and `String()`, which hid the scaling errors.
 - [x] Test the router's reaction to `RoutingBusy`.
@@ -223,8 +223,8 @@ Fixed on 2026-12-28, see `types_values_test.go` and `groups_check_test.go`.
 - [x] `README.md` said Go 1.18 is enough. It now requires 1.27.0, like `go.mod`.
 - [x] CI uses only `stable`. This is intended, as older Go versions are not supported.
 - [x] Add `govulncheck` to CI. It also runs twice a month with the schedule.
-- [ ] CI runs twice for pull requests from branches in this repository (`push` on
-  all branches plus `pull_request`).
+- [x] CI ran twice for pull requests from branches in this repository (`push` on
+  all branches plus `pull_request`). `push` is now limited to `main`. Fixed on 2026-12-31.
 - [x] Commit the pending `golang.org/x/*` updates; tests pass with them.
 - [x] Decide on `knx/secure/`. It has been removed.
 - [ ] `EXAMPLES.md` describes `knxbridge`, which is not in this repository.
@@ -275,12 +275,11 @@ only five of its commits change code or tests, all from 2026-12-30. There is no 
   and any malformed DIB in a `BasicConfigurationReq`. Fixed on 2026-12-31.
 - [x] Add their 19.001 test telegrams, including one that was encoded by Home Assistant. `Unpack` is also
   compared with a field by field decoder, for all dates and times.
-- [ ] CI: update the actions with Dependabot (`github-actions`). We only do this for `gomod`.
+- [x] CI: update the actions with Dependabot (`github-actions`), weekly like `gomod`.
 - [ ] CI: pin the actions to commit hashes instead of tags such as `v6`.
 - [ ] CI: consider CodeQL and the dependency review for pull requests. `govulncheck` covers a part
   of this already.
-- [ ] CI: they run `push` only for `main` and `feature/*`. Limiting ours to `main` would solve the
-  double runs in section 7.
+- [x] CI: they run `push` only for `main` and `feature/*`. Ours is now limited to `main`, see section 7.
 - [ ] Consider a workflow that creates a GitHub release for every version tag.
 - [ ] `knxbridge`: they kept `cmd/knxbridge`. Either take it over, adapted to our API, or remove it
   from `EXAMPLES.md` (section 7).

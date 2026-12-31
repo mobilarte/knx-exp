@@ -3,7 +3,7 @@ name: Check
 on:
   push:
     branches:
-      - "**"
+      - main
   pull_request:
     branches:
       - main
@@ -74,6 +74,34 @@ jobs:
 
       - name: govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
+  fuzz:
+    name: Fuzz (FuzzUnpack)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          check-latest: true
+          cache: true
+
+      - name: Fuzz
+        run: go test ./knx/knxnet -run '^$' -fuzz '^FuzzUnpack$' -fuzztime 60s
+
+      # Add this file to the repository, so that every test run covers it.
+      - name: Upload failing input
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuzz-failure
+          path: knx/knxnet/testdata/fuzz
+          if-no-files-found: ignore
 
   build:
     name: Build & Test (${{ matrix.os }})
