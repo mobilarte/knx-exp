@@ -227,7 +227,8 @@ Fixed on 2026-12-28, see `types_values_test.go` and `groups_check_test.go`.
   all branches plus `pull_request`). `push` is now limited to `main`. Fixed on 2026-12-31.
 - [x] Commit the pending `golang.org/x/*` updates; tests pass with them.
 - [x] Decide on `knx/secure/`. It has been removed.
-- [ ] `EXAMPLES.md` describes `knxbridge`, which is not in this repository.
+- [x] `EXAMPLES.md` described `knxbridge`, which is not in this repository. It now refers to
+  [knx-go-examples](https://github.com/mobilarte/knx-go-examples) instead.
 - [x] Rewrite `CHANGELOG.md`.
 - [x] Tag a new release: v1.1.0.
 - [x] State in the README that KNX IP Secure and Data Secure are not supported and
@@ -281,8 +282,7 @@ only five of its commits change code or tests, all from 2026-12-30. There is no 
   of this already.
 - [x] CI: they run `push` only for `main` and `feature/*`. Ours is now limited to `main`, see section 7.
 - [ ] Consider a workflow that creates a GitHub release for every version tag.
-- [ ] `knxbridge`: they kept `cmd/knxbridge`. Either take it over, adapted to our API, or remove it
-  from `EXAMPLES.md` (section 7).
+- [x] `knxbridge`: they kept `cmd/knxbridge`. We do not, and it has been removed from `EXAMPLES.md`.
 
 ### Different by design
 

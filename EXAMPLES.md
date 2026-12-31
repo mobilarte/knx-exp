@@ -2,6 +2,8 @@
 
 This document is taken and adapted from [knx-go](https://github.com/vapourismo/knx-go).
 
+More examples will be added to [knx-go-examples](https://github.com/mobilarte/knx-go-examples).
+
 ## KNXnet/IP Group Client
 
 If you simply want to send and receive group communication, the
@@ -78,22 +80,6 @@ client, err := knx.NewGroupRouter("224.0.23.12:3671", knx.DefaultRouterConfig)
 Use [Tunnel](https://godoc.org/github.com/mobilarte/knx-exp/knx#Tunnel) or
 [Router](https://godoc.org/github.com/mobilarte/knx-exp/knx#Router) for finer control over the
 communication with a gateway or router.
-
-## KNX Bridge
-
-Caveat: not yet include in `knx-exp`.
-
-The **knxbridge** tool (in package `cmd/knxbridge`) has multiple use cases.
-
-Expose a KNX network behind a gateway at `10.0.0.2:3671` on the multicast group `224.0.23.12:3671`.
-This allows routers and router clients to access the network.
-
-	$ knxbridge 10.0.0.2:3671 224.0.23.12:3671
-
-Connect two KNX networks through gateways. In this example one gateway is at `10.0.0.2:3671`, the
-other is at `10.0.0.3:3671`.
-
-	$ knxbridge 10.0.0.2:3671 10.0.0.3:3671
 
 ## Discover all KNXnet/IP Servers
 
