@@ -26,6 +26,7 @@ func TestDPT_5(t *testing.T) {
 		{new(DPT_5005), 0, "0", 255, "255"},
 		{new(DPT_5006), 0, "0", 255, "Reserved"},
 		{new(DPT_5010), 0, "0 counter pulses", 255, "255 counter pulses"},
+		{new(DPT_5100), 0, "0 fan stage", 255, "255 fan stage"},
 	}
 
 	for _, e := range types_5 {

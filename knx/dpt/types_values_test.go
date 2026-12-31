@@ -87,6 +87,10 @@ func TestStrings(t *testing.T) {
 		{DPT_131201(1), "1 m³"},
 		{DPT_14072(1), "1.00 W m⁻¹ K⁻¹"},
 		{DPT_14024(1), "1.00 C"},
+		{DPT_14081(1.5), "1.50 VAr"},
+		{DPT_141201(1.5), "1.50 l/s"},
+		{DPT_9031(0.95), "0.95"},
+		{DPT_5100(3), "3 fan stage"},
 		// 03_07_02, p. 211
 		{DPT_11200(false), "Consumer"},
 		{DPT_11200(true), "Producer"},

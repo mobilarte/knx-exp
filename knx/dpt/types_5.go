@@ -162,3 +162,23 @@ func (d DPT_5010) Unit() string {
 func (d DPT_5010) String() string {
 	return fmt.Sprintf("%d counter pulses", d)
 }
+
+// DPT_5100 represents DPT 5.100 / DPT_FanStage.
+// It is not part of 03_07_02 v02.02.01, only of the KNX master data.
+type DPT_5100 uint8
+
+func (d DPT_5100) Pack() []byte {
+	return packU8(d)
+}
+
+func (d *DPT_5100) Unpack(data []byte) error {
+	return unpackU8(data, d)
+}
+
+func (d DPT_5100) Unit() string {
+	return "fan stage"
+}
+
+func (d DPT_5100) String() string {
+	return fmt.Sprintf("%d fan stage", d)
+}

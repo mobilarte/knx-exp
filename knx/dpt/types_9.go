@@ -835,3 +835,41 @@ func (d DPT_9030) Unit() string {
 func (d DPT_9030) String() string {
 	return fmt.Sprintf("%.2f μg/m³", float64(d))
 }
+
+// DPT_9031 represents DPT 9.031 / DPT_Coefficient.
+// It is not part of 03_07_02 v02.02.01, only of the KNX master data.
+type DPT_9031 float64
+
+func (d DPT_9031) Pack() []byte {
+	if d <= 0 {
+		return packF16(0.0)
+	} else if d > 670433.28 {
+		return packF16(670433.28)
+	} else {
+		return packF16(float64(d))
+	}
+}
+
+func (d *DPT_9031) Unpack(data []byte) error {
+	var value float64
+	if err := unpackF16(data, &value); err != nil {
+		return err
+	}
+
+	// Check the value for valid range
+	if value < 0 || value > 670433.28 {
+		return ErrOutOfRange
+	}
+
+	*d = DPT_9031(value)
+
+	return nil
+}
+
+func (d DPT_9031) Unit() string {
+	return ""
+}
+
+func (d DPT_9031) String() string {
+	return fmt.Sprintf("%.2f", float64(d))
+}

@@ -1870,6 +1870,30 @@ func (d DPT_14080) String() string {
 	return fmt.Sprintf("%.2f VA", float32(d))
 }
 
+// DPT_14081 represents DPT 14.081 / DPT_Value_ReactivePower.
+// It is not part of 03_07_02 v02.02.01, only of the KNX master data.
+type DPT_14081 float32
+
+func (d DPT_14081) Pack() []byte {
+	return packF32(d)
+}
+
+func (d *DPT_14081) Unpack(data []byte) error {
+	if err := unpackF32(data, d); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func (d DPT_14081) Unit() string {
+	return "VAr"
+}
+
+func (d DPT_14081) String() string {
+	return fmt.Sprintf("%.2f VAr", float32(d))
+}
+
 // DPT_141200 represents DPT 14.1200 (Metering) / DPT_Volume_Flux_Meter.
 type DPT_141200 float32
 
@@ -1891,4 +1915,27 @@ func (d DPT_141200) Unit() string {
 
 func (d DPT_141200) String() string {
 	return fmt.Sprintf("%.2f m³/h", float32(d))
+}
+
+// DPT_141201 represents DPT 14.1201 (G) / DPT_Volume_Flux_ls.
+type DPT_141201 float32
+
+func (d DPT_141201) Pack() []byte {
+	return packF32(d)
+}
+
+func (d *DPT_141201) Unpack(data []byte) error {
+	if err := unpackF32(data, d); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func (d DPT_141201) Unit() string {
+	return "l/s"
+}
+
+func (d DPT_141201) String() string {
+	return fmt.Sprintf("%.2f l/s", float32(d))
 }

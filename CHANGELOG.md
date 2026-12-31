@@ -18,6 +18,8 @@ issues are listed in [TODO.md](TODO.md).
 
 ### Added
 
+- DPT 2.003 to 2.012 (control types), 5.100 (fan stage), 9.031 (coefficient), 14.081 (reactive power)
+  and 14.1201 (volume flux in l/s).
 - `RoutingLost` and `RoutingBusy` can be packed, so they can now be sent with `RouterSocket.Send`.
 
 ### Fixed

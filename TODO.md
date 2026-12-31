@@ -356,8 +356,9 @@ There is also a Dependabot pull request (#5) for `golang.org/x/net` v0.55.0. We 
 - [ ] Consider a `*slog.Logger` in `TunnelConfig` and `RouterConfig` (#11): levels, fields, and a separate
   logger for each connection. We already require a sufficient Go version. It would be a breaking
   change if `util.SetLogger` is removed.
-- [ ] Check 5.100 (fan stage), 9.031, 14.1201 and the missing 20.xxx enumerations against 03_07_02 or the
-  KNX master data, and add them (#9). They count 350 types in version 334 of the master data.
+- [x] Add 2.003 to 2.012, 5.100, 9.031, 14.081 and 14.1201 (#9), from 03_07_02 and version 340 of the KNX
+  master data. Added on 2026-12-31.
+- [ ] Add the missing 20.xxx enumerations, 20.001 to 20.1221 (#9).
 
 **7.003, 7.004, 8.003 and 8.004 will differ from theirs** (#8). They plan to return seconds, we return
 milliseconds as in the specification: the raw value 100 of 7.003 is 1 in theirs and 1000 in ours. This

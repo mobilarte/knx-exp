@@ -187,7 +187,6 @@ func normalized(name string, main int, data []byte) []byte {
 
 // Number of messages that Unpack accepts, if these are not all of them.
 var acceptedMessages = map[string]int{
-	"2.001": 4, "2.002": 4,
 	"8.010": 65535, // 0x7FFF means invalid data
 	// Only values of at least -273 °C and -459.6 °F.
 	"9.001": 44366, "9.027": 45874,
@@ -197,7 +196,7 @@ var acceptedMessages = map[string]int{
 
 // Types of main type 9 without negative values.
 var unsignedF16 = []string{
-	"9.004", "9.005", "9.006", "9.007", "9.008", "9.028", "9.029", "9.030",
+	"9.004", "9.005", "9.006", "9.007", "9.008", "9.028", "9.029", "9.030", "9.031",
 }
 
 // Every message that is accepted must be the same after Unpack and Pack, except for reserved bits.
@@ -260,6 +259,8 @@ func TestRoundTrip(t *testing.T) {
 				return
 			case slices.Contains(unsignedF16, name):
 				want = 32767
+			case main == 2:
+				want = 4 // reserved bits are rejected
 			case main == 9:
 				want = 65535 // 0x7FFF means invalid data
 			case main == 251:
