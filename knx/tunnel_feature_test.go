@@ -28,6 +28,14 @@ type testFeatures struct {
 	send   func(res knxnet.ServicePackable)
 }
 
+// configure changes the behavior. The gateway is already running, so this needs the lock.
+func (ft *testFeatures) configure(version uint8, before func(req testRequest) bool) {
+	ft.mu.Lock()
+	defer ft.mu.Unlock()
+
+	ft.version, ft.before = version, before
+}
+
 func (ft *testFeatures) handle(req testRequest) bool {
 	ft.mu.Lock()
 	defer ft.mu.Unlock()
@@ -220,7 +228,7 @@ func TestTunnel_SetFeatureInvalidValue(t *testing.T) {
 // A gateway without the features ignores requests. This must not end the connection.
 func TestTunnel_FeaturesNotSupported(t *testing.T) {
 	forFeatures(t, func(t *testing.T, gw *testGateway, ft *testFeatures, config TunnelConfig) {
-		ft.version = 1
+		ft.configure(1, nil)
 		tunnel := dialTestGateway(t, gw, config)
 		start := time.Now()
 
@@ -331,7 +339,7 @@ func TestTunnel_FeatureConnectionLost(t *testing.T) {
 func TestTunnel_FeatureInfo(t *testing.T) {
 	forFeatures(t, func(t *testing.T, gw *testGateway, ft *testFeatures, config TunnelConfig) {
 		// Reconnecting must request the new address, as the old one may no longer exist.
-		ft.before = func(req testRequest) bool {
+		ft.configure(2, func(req testRequest) bool {
 			if req.service == knxnet.ConnReqService {
 				req.send(testRes{knxnet.ConnResService, append([]byte{
 					uint8(req.link), 0, 8, 1, 0, 0, 0, 0, 0, 0, 4, 4,
@@ -339,7 +347,7 @@ func TestTunnel_FeatureInfo(t *testing.T) {
 			}
 
 			return req.service == knxnet.ConnReqService
-		}
+		})
 		config.IndividualAddr = cemi.NewIndividualAddr3(1, 1, 1)
 		tunnel := dialTestGateway(t, gw, config)
 
