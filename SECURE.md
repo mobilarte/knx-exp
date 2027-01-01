@@ -129,10 +129,10 @@ For each step:
 
 ## Earlier attempt
 
-The branch `feature/add-secure-package` contains about 750 lines for Data Secure. It should not be used as a
-basis:
+The branch `feature/add-secure-package` contained about 750 lines for Data Secure. It was deleted on
+2027-01-01, because it was not usable as a basis:
 
-- It uses the text of the addresses instead of their bytes, so the encryption is wrong.
-- It stores a sequence number before the telegram has been verified. A forged telegram could therefore
+- It used the text of the addresses instead of their bytes, so the encryption was wrong.
+- It stored a sequence number before the telegram had been verified. A forged telegram could therefore
   block a sender.
-- It has no tests and is not connected to the tunnel or the router.
+- It had no tests and was not connected to the tunnel or the router.
