@@ -388,3 +388,34 @@ code. Sections above still refer to the versions of that time.
   `Tunnel.GetFeature`, `SetFeature` and `FeatureInfo`. Reading and enabling the reports work with an MDT
   SCN-IP100.03 via UDP and TCP. An ABB IPR/S with version 1 gives `ErrFeaturesNotSupported`. Not tested
   with a device: a reported change, and changing the individual address.
+
+## 10. Secure tunnels of the MDT SCN-IP100.03
+
+With firmware R3.06, the router sends the `TUNNELLING_REQUEST` frames of its secure tunnels without encryption.
+We discard them, as 03_08_09 requires, so the tunnel connects but receives nothing. It worked earlier on the same
+day (2027-01-01), and we do not know what has changed. Secure routing is not affected. The tests are described
+in [SECURE.md](SECURE.md).
+
+xknx has the same problem. Since [#2009](https://github.com/XKNX/xknx/pull/2009), it accepts plain
+`TUNNELLING_REQUEST` and `DISCONNECT_REQUEST` frames until the gateway sends the first encrypted
+`TUNNELLING_REQUEST`, and logs a warning.
+
+- [ ] Ask the MDT support (support@mdt.de):
+  - Can a SCN-IP100.03 be updated from R3.06 to V4.0.9? The
+    [product page](https://www.mdt-group.com/products/product-detail/system-devices/system-devices/ip-router.html)
+    mentions no limit for the hardware, but we have found no confirmation.
+  - Does V4.0.9 encrypt the frames? The download has no release notes.
+  - Which version of the ETS application does it need?
+- [ ] Update the firmware if MDT confirms it. This needs the web interface and the keys on the device, and resets it
+  to factory settings. Before, save the ETS project with the device certificate (FDSK), and note the settings of the
+  web interface. Afterwards, download the physical address and the application again. A new keyring is only
+  necessary if the keys in the ETS project change.
+- [ ] Repeat the tests with the tunnels and with secure routing. The filter of the router must allow the group
+  addresses, otherwise nothing is received through routing.
+- [ ] If the update does not help, consider an option that accepts plain frames like xknx. It must be off by default:
+  others in the network could then read and forge telegrams of the tunnel. Only group addresses with KNX Data
+  Secure would still be protected.
+
+The router can also assign another tunnel than expected
+([Home Assistant #160045](https://github.com/home-assistant/core/issues/160045)). Set
+`TunnelConfig.IndividualAddr` to avoid this.

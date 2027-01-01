@@ -24,12 +24,10 @@ The package structure is the same as in the original repository.
 
 ## Security
 
-Tunnels can be encrypted with KNX IP Secure, see `TunnelConfig.Secure`. The package
-`knx/keyring` reads the credentials from an ETS keyring. Without `Secure`, all traffic is unencrypted and
-not authenticated.
-
-Telegrams to secure group addresses can be encrypted with KNX Data Secure, see `TunnelConfig.DataSecure`.
-Both only work with tunnels. Secure routing is not yet supported, see [SECURE.md](SECURE.md).
+Tunnels and routing can be encrypted with KNX IP Secure, and telegrams to secure group addresses with KNX
+Data Secure, see `Secure` and `DataSecure` in `TunnelConfig` and `RouterConfig`. The package `knx/keyring`
+reads the keys and passwords from an ETS keyring. Without these settings, all traffic is unencrypted and not
+authenticated. No security expert has reviewed the code, see [SECURE.md](SECURE.md).
 
 ## Requirements
 

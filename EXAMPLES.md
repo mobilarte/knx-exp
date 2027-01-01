@@ -153,6 +153,26 @@ Use `SaveSequence` to store the last sequence number of each sender, and put the
 restart. Otherwise, an attacker can repeat recorded telegrams. Sending starts with the current time, so the
 clock of the computer must be correct.
 
+### Secure routing
+
+Encrypts the packets of a multicast group with KNX IP Secure. All devices of the group must use secure
+routing. In ETS, this is a setting of the backbone.
+
+```go
+// See above for loading the keyring.
+config := knx.DefaultRouterConfig
+
+config.Secure, err = ring.Backbone.SecureConfig()
+if err != nil {
+	log.Fatal(err)
+}
+
+client, err := knx.NewGroupRouter(ring.Backbone.MulticastAddress+":3671", config)
+```
+
+`NewGroupRouter` asks the other devices for the time of the group, which takes a few seconds if none of them
+answers. This is not an error, but it can also be the sign of a wrong key. `DataSecure` works as for tunnels.
+
 ### Tunnelling features
 
 Gateways with version 2 of the tunnelling service can tell if they are connected to the KNX bus, and

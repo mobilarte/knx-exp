@@ -269,6 +269,11 @@ type Tunnel struct {
 // TunnelConfig.ReconnectTimeout. If this fails, the tunnel terminates and closes its inbound channel.
 // The caller then has to create a new tunnel.
 func NewTunnel(gatewayAddr string, layer knxnet.TunnelLayer, config TunnelConfig) (*Tunnel, error) {
+	// The gateway would replace the source address, which is part of the encryption.
+	if config.DataSecure != nil && config.IndividualAddr == 0 {
+		return nil, errors.New("KNX Data Secure requires TunnelConfig.IndividualAddr")
+	}
+
 	secure, err := newDataSecure(config.DataSecure, config.IndividualAddr, time.Now())
 	if err != nil {
 		return nil, err

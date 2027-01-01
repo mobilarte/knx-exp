@@ -421,3 +421,20 @@ func TestKeyring_DataSecureConfig(t *testing.T) {
 		}
 	}
 }
+
+func TestBackbone_SecureConfig(t *testing.T) {
+	config, err := load(t, "keyring", "pwd").Backbone.SecureConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if hex.EncodeToString(config.BackboneKey) != "96f034fccf510760cbd63da0f70d4a9d" || config.Latency != time.Second {
+		t.Errorf("unexpected configuration %v", config)
+	}
+
+	for _, backbone := range []*Backbone{nil, {}} {
+		if _, err := backbone.SecureConfig(); err == nil {
+			t.Error("expected an error without a key")
+		}
+	}
+}

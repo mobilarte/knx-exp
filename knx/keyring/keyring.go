@@ -99,6 +99,15 @@ func (backbone Backbone) String() string {
 	return fmt.Sprintf("{MulticastAddress:%s Latency:%v}", backbone.MulticastAddress, backbone.Latency)
 }
 
+// SecureConfig returns the settings for knx.RouterConfig.
+func (backbone *Backbone) SecureConfig() (*knxnet.SecureRouterConfig, error) {
+	if backbone == nil || len(backbone.Key) == 0 {
+		return nil, errors.New("keyring does not contain a key for secure routing")
+	}
+
+	return &knxnet.SecureRouterConfig{BackboneKey: backbone.Key, Latency: backbone.Latency}, nil
+}
+
 // An Interface is a tunnel or a USB interface.
 type Interface struct {
 	Type    InterfaceType

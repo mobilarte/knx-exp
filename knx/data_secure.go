@@ -54,12 +54,12 @@ type DataSecureConfig struct {
 
 	// SaveSequence is called with each sequence number received from a sender, before the telegram is
 	// delivered. Store them for Senders, so that old telegrams cannot be repeated after a restart. It is
-	// also called with the address of the tunnel and each number before it is sent. It must return quickly,
-	// and must not use the tunnel.
+	// also called with our own address and each number before it is sent. It must return quickly,
+	// and must not use the tunnel or router.
 	SaveSequence func(address cemi.IndividualAddr, sequence uint64)
 
 	// Rejected is called for each telegram that has been discarded, except for repetitions. The reason is
-	// one of the ErrDataSecure errors. It must return quickly, and must not use the tunnel.
+	// one of the ErrDataSecure errors. It must return quickly, and must not use the tunnel or router.
 	Rejected func(source cemi.IndividualAddr, destination cemi.GroupAddr, reason error)
 }
 
@@ -77,7 +77,7 @@ func (config DataSecureConfig) GoString() string {
 // A restart cannot reuse a number, as the KNX bus transports much less than one telegram per millisecond.
 var sequenceEpoch = time.Date(2018, 1, 5, 0, 0, 0, 0, time.UTC)
 
-// dataSecure protects the telegrams of a tunnel. A nil pointer leaves all telegrams unchanged.
+// dataSecure protects the telegrams of a tunnel or router. A nil pointer leaves all telegrams unchanged.
 // 03_03_07 Application Layer v02.01.01 AS.pdf
 // 5 Secure Application Layer
 type dataSecure struct {
@@ -94,11 +94,6 @@ type dataSecure struct {
 func newDataSecure(config *DataSecureConfig, address cemi.IndividualAddr, now time.Time) (*dataSecure, error) {
 	if config == nil {
 		return nil, nil
-	}
-
-	// The address is part of the encryption and of the configuration of the other devices.
-	if address == 0 {
-		return nil, errors.New("KNX Data Secure requires TunnelConfig.IndividualAddr")
 	}
 
 	ds := &dataSecure{
@@ -129,30 +124,58 @@ func newDataSecure(config *DataSecureConfig, address cemi.IndividualAddr, now ti
 	return ds, nil
 }
 
-// protect encrypts the message if it is for a secure group address.
+// protect encrypts the message if it is for a secure group address. Tunnels send requests, and routers
+// send indications.
 func (ds *dataSecure) protect(msg cemi.Message) (cemi.Message, error) {
-	req, ok := msg.(*cemi.LDataReq)
-	if ds == nil || !ok || !req.Control2.IsGroupAddr() {
+	if ds == nil {
 		return msg, nil
 	}
 
-	cipher := ds.ciphers[cemi.GroupAddr(req.Destination)]
-	if cipher == nil {
-		return msg, nil
+	switch msg := msg.(type) {
+	case *cemi.LDataReq:
+		if ds.isSecure(&msg.LData) {
+			ldata, err := ds.encrypt(msg.LData)
+			if err != nil {
+				return nil, err
+			}
+
+			return &cemi.LDataReq{LData: ldata}, nil
+		}
+	case *cemi.LDataInd:
+		if ds.isSecure(&msg.LData) {
+			ldata, err := ds.encrypt(msg.LData)
+			if err != nil {
+				return nil, err
+			}
+
+			return &cemi.LDataInd{LData: ldata}, nil
+		}
 	}
 
-	app, ok := req.Data.(*cemi.AppData)
+	return msg, nil
+}
+
+func (ds *dataSecure) isSecure(ldata *cemi.LData) bool {
+	return ldata.Control2.IsGroupAddr() && ds.ciphers[cemi.GroupAddr(ldata.Destination)] != nil
+}
+
+// encrypt protects a telegram to a secure group address.
+func (ds *dataSecure) encrypt(secure cemi.LData) (cemi.LData, error) {
+	if ds.address == 0 {
+		return secure, errors.New("sending with KNX Data Secure requires an individual address")
+	}
+
+	app, ok := secure.Data.(*cemi.AppData)
 	if !ok || !app.Command.IsGroupCommand() || app.Numbered {
-		return nil, errors.New("message cannot be sent to a secure group address")
+		return secure, errors.New("message cannot be sent to a secure group address")
 	}
 
 	// One byte for the lower part of the command.
 	if limit := cemi.MaxDataLength - datasecure.Overhead - 2; len(app.Data) > limit {
-		return nil, fmt.Errorf("data of %d bytes exceeds the maximum of %d bytes for KNX Data Secure",
+		return secure, fmt.Errorf("data of %d bytes exceeds the maximum of %d bytes for KNX Data Secure",
 			len(app.Data), limit)
 	}
 
-	secure := *req
 	secure.Source = ds.address
 
 	if 1+datasecure.Overhead+1+max(len(app.Data), 1) <= maxStandardData {
@@ -163,17 +186,19 @@ func (ds *dataSecure) protect(msg cemi.Message) (cemi.Message, error) {
 
 	sequence, err := ds.nextSequence()
 	if err != nil {
-		return nil, err
+		return secure, err
 	}
 
-	data, err := cipher.Seal(secureHeader(&secure.LData), datasecure.ControlEncrypted, sequence, packCommand(app))
+	cipher := ds.ciphers[cemi.GroupAddr(secure.Destination)]
+
+	data, err := cipher.Seal(secureHeader(&secure), datasecure.ControlEncrypted, sequence, packCommand(app))
 	if err != nil {
-		return nil, err
+		return secure, err
 	}
 
 	secure.Data = &cemi.AppData{Command: cemi.Escape, Data: append([]byte{secureCommand}, data...)}
 
-	return &secure, nil
+	return secure, nil
 }
 
 // nextSequence returns a number for sending. It counts even if sending fails.

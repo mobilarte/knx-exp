@@ -4,6 +4,7 @@ package knx
 
 import (
 	"bytes"
+	"container/list"
 	"errors"
 	"fmt"
 	"reflect"
@@ -310,6 +311,20 @@ func TestNewDataSecure(t *testing.T) {
 		t.Error("expected an error for a short key")
 	}
 
+	// Routers can also be used for receiving only.
+	ds, err := newDataSecure(testDataSecureConfig(), 0, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if ds.unprotect(secureIndication(t, 101, 1)) == nil {
+		t.Error("telegram has been discarded without an address")
+	}
+
+	if msg, err := ds.protect(testGroupReq(testSecureGroup, GroupWrite, 1)); err == nil || msg != nil {
+		t.Errorf("sending without an address: got %v, %v", msg, err)
+	}
+
 	if _, err := NewTunnel("127.0.0.1:1", knxnet.TunnelLayerData,
 		TunnelConfig{DataSecure: testDataSecureConfig()}); err == nil || !strings.Contains(err.Error(), "IndividualAddr") {
 		t.Errorf("no address: got %v", err)
@@ -408,5 +423,83 @@ func TestGroupTunnel_DataSecure(t *testing.T) {
 		case <-time.After(10 * time.Second):
 			t.Fatalf("got only %d responses", i)
 		}
+	}
+}
+
+func TestGroupRouter_DataSecure(t *testing.T) {
+	client, gateway := newDummySockets()
+
+	defer client.closeIn()
+	defer gateway.closeIn()
+
+	config := testDataSecureConfig()
+	router := GroupRouter{
+		Router: &Router{
+			sock: client, config: RouterConfig{RetainCount: 3, ResendLost: true}, retainer: list.New(),
+			inbound: make(chan cemi.Message, 1), done: make(chan struct{}),
+			dataSecure: testDataSecure(t, config, testSecureTunnel),
+		},
+		inbound: make(chan GroupEvent, 1),
+	}
+
+	go router.serve()
+	go serveGroupInbound(router.Router.Inbound(), router.inbound)
+
+	device := testDataSecure(t, &DataSecureConfig{
+		Keys: config.Keys, Senders: map[cemi.IndividualAddr]uint64{testSecureTunnel: 0},
+	}, testSecureDevice)
+
+	if err := router.Send(GroupEvent{Command: GroupWrite, Destination: testSecureGroup, Data: []byte{5}}); err != nil {
+		t.Fatal(err)
+	}
+
+	// A message that is sent again needs a new sequence number, or else the devices ignore it.
+	for range 2 {
+		select {
+		case msg := <-gateway.Inbound():
+			ind, ok := device.unprotect(msg.(*knxnet.RoutingInd).Payload).(*cemi.LDataInd)
+			if !ok || ind.Source != testSecureTunnel || !bytes.Equal(ind.Data.(*cemi.AppData).Data, []byte{5}) {
+				t.Fatalf("device got %v", ind)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("device got no message")
+		}
+
+		router.resendLost(1)
+	}
+
+	if err := gateway.Send(&knxnet.RoutingInd{Payload: secureIndication(t, 101, 6)}); err != nil {
+		t.Fatal(err)
+	}
+
+	select {
+	case event := <-router.Inbound():
+		if want := (GroupEvent{GroupWrite, testSecureDevice, testSecureGroup, []byte{6}}); !reflect.DeepEqual(event, want) {
+			t.Errorf("got %v, want %v", event, want)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("got no event")
+	}
+}
+
+func TestNewRouter_Secure(t *testing.T) {
+	// The group and port are not used by KNX, so that real traffic cannot interfere.
+	const address = "239.255.77.77:0"
+
+	if _, err := NewRouter(address, RouterConfig{Secure: &knxnet.SecureRouterConfig{}}); err == nil {
+		t.Error("expected an error without a key")
+	}
+
+	router, err := NewRouter(address, RouterConfig{Secure: &knxnet.SecureRouterConfig{
+		BackboneKey: testSecureKey, Latency: 10 * time.Millisecond, InitialTime: 5000,
+	}})
+	if err != nil {
+		t.Skipf("Multicast is not available: %v", err)
+	}
+
+	defer router.Close()
+
+	if now := router.SecureTime(); now < 5000 || now > 65000 {
+		t.Errorf("got time %d", now)
 	}
 }

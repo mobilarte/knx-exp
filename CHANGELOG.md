@@ -36,7 +36,10 @@ issues are listed in [TODO.md](TODO.md).
   expert.
 - Package `knx/keyring` reads and decrypts the keyring (`.knxkeys`) of an ETS project. `Keyring.Tunnel` and
   `Interface.SecureConfig` provide the credentials for `TunnelConfig.Secure`.
-- KNX Data Secure for tunnels: `TunnelConfig.DataSecure` encrypts the telegrams to secure group addresses,
+- KNX IP Secure for routing: `RouterConfig.Secure` encrypts all packets with the backbone key, and keeps the
+  common time of the multicast group synchronized. `Backbone.SecureConfig` of the keyring provides the
+  settings. Not reviewed by a security expert.
+- KNX Data Secure: `DataSecure` in `TunnelConfig` and `RouterConfig` encrypts the telegrams to secure group addresses,
   and discards received ones that are not valid. `Keyring.DataSecureConfig` provides the keys and senders. Not
   reviewed by a security expert.
 - Tunnelling features, for gateways with version 2 of the tunnelling service. `Tunnel.GetFeature` and

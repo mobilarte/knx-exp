@@ -131,6 +131,14 @@ func serviceTests() []serviceTest {
 		},
 		{"session status", &SessionStatus{Status: SessionClosed}, []byte{5, 0}, 0},
 		{
+			"timer notify",
+			&TimerNotify{
+				Time: 0x010203040506, SerialNumber: [6]byte{11, 12, 13, 14, 15, 16}, Tag: 0x1718,
+				MAC: [16]byte{21, 15: 22},
+			},
+			slices.Concat([]byte{1, 2, 3, 4, 5, 6, 11, 12, 13, 14, 15, 16, 0x17, 0x18, 21}, make([]byte, 14), []byte{22}), 0,
+		},
+		{
 			"tunnel feature get",
 			&TunnelFeatureGet{Channel: 1, SeqNumber: 23, Feature: FeatureBusConnectionStatus},
 			[]byte{4, 1, 23, 0, 3, 0}, 0,
@@ -236,8 +244,8 @@ func TestService_AllCovered(t *testing.T) {
 		}
 	}
 
-	if supported != 29 {
-		t.Errorf("Found %d supported services, want 29", supported)
+	if supported != 30 {
+		t.Errorf("Found %d supported services, want 30", supported)
 	}
 }
 

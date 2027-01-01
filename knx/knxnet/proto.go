@@ -55,6 +55,7 @@ const (
 	SessionResService        ServiceID = 0x0952
 	SessionAuthService       ServiceID = 0x0953
 	SessionStatusService     ServiceID = 0x0954
+	TimerNotifyService       ServiceID = 0x0955
 )
 
 // Service describes a KNXnet/IP service.
@@ -273,6 +274,9 @@ func Unpack(data []byte, srv *Service) (uint, error) {
 
 	case SessionStatusService:
 		body = &SessionStatus{}
+
+	case TimerNotifyService:
+		body = &TimerNotify{}
 
 	default:
 		body = &UnknownService{service: srvID}

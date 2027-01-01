@@ -34,6 +34,19 @@ type RouterConfig struct {
 	// According to the specification, we may choose to always pause for 20 ms after transmitting,
 	// but we should always pause for at least 5 ms on a multicast address.
 	PostSendPauseDuration time.Duration
+
+	// Secure encrypts all packets with KNX IP Secure, if it is not nil. All devices of the multicast group
+	// must use the same key. Plain packets are discarded. NewRouter then takes up to about 3 times the
+	// latency, as it has to determine the time of the group, see knxnet.ListenRouterSecure.
+	Secure *knxnet.SecureRouterConfig
+
+	// DataSecure encrypts the telegrams to secure group addresses with KNX Data Secure, if it is not nil. It
+	// is independent of Secure.
+	DataSecure *DataSecureConfig
+
+	// IndividualAddr is the source address of telegrams that are sent with DataSecure. No other device may use
+	// it, and the receivers must know it as a sender. If it is zero, these telegrams can only be received.
+	IndividualAddr cemi.IndividualAddr
 }
 
 // DefaultRouterConfig is a good default configuration for a Router client.
@@ -65,6 +78,7 @@ type Router struct {
 	sendMu        sync.Mutex
 	postSendPause time.Duration
 	flow          flowControl
+	dataSecure    *dataSecure
 	done          chan struct{}
 
 	retainMu sync.Mutex
@@ -76,7 +90,12 @@ type Router struct {
 func NewRouter(multicastAddress string, config RouterConfig) (*Router, error) {
 	config = checkRouterConfig(config)
 
-	sock, err := knxnet.ListenRouterOnInterface(config.Interface, multicastAddress, config.MulticastLoopbackEnabled)
+	secure, err := newDataSecure(config.DataSecure, config.IndividualAddr, time.Now())
+	if err != nil {
+		return nil, err
+	}
+
+	sock, err := listenRouter(multicastAddress, config)
 	if err != nil {
 		return nil, err
 	}
@@ -87,12 +106,33 @@ func NewRouter(multicastAddress string, config RouterConfig) (*Router, error) {
 		inbound:       make(chan cemi.Message, inboundBufferSize),
 		retainer:      list.New(),
 		postSendPause: config.PostSendPauseDuration,
+		dataSecure:    secure,
 		done:          make(chan struct{}),
 	}
 
 	go r.serve()
 
 	return r, nil
+}
+
+func listenRouter(multicastAddress string, config RouterConfig) (knxnet.Socket, error) {
+	// A nil pointer must not become a socket that is not nil.
+	if config.Secure != nil {
+		sock, err := knxnet.ListenRouterSecure(
+			config.Interface, multicastAddress, config.MulticastLoopbackEnabled, *config.Secure)
+		if err != nil {
+			return nil, err
+		}
+
+		return sock, nil
+	}
+
+	sock, err := knxnet.ListenRouterOnInterface(config.Interface, multicastAddress, config.MulticastLoopbackEnabled)
+	if err != nil {
+		return nil, err
+	}
+
+	return sock, nil
 }
 
 // Send transmits a packet. It blocks while a router indicates that it is busy.
@@ -105,9 +145,20 @@ func (router *Router) Send(data cemi.Message) error {
 }
 
 // Inbound returns the channel which transmits incoming data. The channel will be closed when the
-// underlying Socket closes its inbound channel (which happens on read errors or upon closing it).
+// underlying Socket closes its inbound channel (which happens on read errors or upon closing it). With
+// RouterConfig.DataSecure, indications for secure group addresses are already decrypted and verified.
 func (router *Router) Inbound() <-chan cemi.Message {
 	return router.inbound
+}
+
+// SecureTime returns the time of the multicast group in milliseconds. It can be stored and used as
+// knxnet.SecureRouterConfig.InitialTime after a restart. Without RouterConfig.Secure, it is 0.
+func (router *Router) SecureTime() uint64 {
+	if sock, ok := router.sock.(*knxnet.SecureRouterSocket); ok {
+		return sock.Time()
+	}
+
+	return 0
 }
 
 // Close closes the underlying socket and terminates the Router thereby.
@@ -149,7 +200,13 @@ func (router *Router) send(data cemi.Message, retain bool) (err error) {
 		return errors.New("router is closed")
 	}
 
-	err = router.sock.Send(&knxnet.RoutingInd{Payload: data})
+	// Messages that are resent need a new sequence number, so they are retained without encryption.
+	protected, err := router.dataSecure.protect(data)
+	if err != nil {
+		return err
+	}
+
+	err = router.sock.Send(&knxnet.RoutingInd{Payload: protected})
 	if err == nil && retain && router.config.ResendLost {
 		router.retainMu.Lock()
 		defer router.retainMu.Unlock()
@@ -201,7 +258,9 @@ func (router *Router) serve() {
 		switch msg := msg.(type) {
 		case *knxnet.RoutingInd:
 			// Try to push it to the client without blocking this goroutine too long.
-			router.pushInbound(msg.Payload)
+			if payload := router.dataSecure.unprotect(msg.Payload); payload != nil {
+				router.pushInbound(payload)
+			}
 
 		case *knxnet.RoutingBusy:
 			// The control field makes no difference, because no value other than 0 is supported.
