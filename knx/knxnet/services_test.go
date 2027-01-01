@@ -184,8 +184,8 @@ func TestService_AllCovered(t *testing.T) {
 		}
 	}
 
-	if supported != 18 {
-		t.Errorf("Found %d supported services, want 18", supported)
+	if supported != 20 {
+		t.Errorf("Found %d supported services, want 20", supported)
 	}
 }
 

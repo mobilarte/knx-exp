@@ -129,6 +129,7 @@ func FuzzUnpack(f *testing.F) {
 	// Cover the remaining services.
 	for _, id := range []ServiceID{
 		SearchReqService, SearchResService, DescrReqService, DescrResService,
+		SearchReqExtService, SearchResExtService,
 		ConnStateReqService, ConnStateResService, DiscReqService, DiscResService,
 		TunnelReqService, TunnelResService, RoutingLostService, RoutingBusyService,
 		DiagnosticReqService, DiagnosticResService, BasicConfReqService,

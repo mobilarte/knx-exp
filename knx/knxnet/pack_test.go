@@ -66,12 +66,27 @@ func packTests() []packTest {
 		{Type: DescriptionTypeManufacturerData, Data: []byte{1, 2, 3, 4}},
 	}
 
+	extended := full
+	extended.ExtendedInfo = ExtendedDeviceInfoDIB{
+		Type: DescriptionTypeExtendedDeviceInfo, MediumStatus: 1, MaxAPDULength: 240, DeviceDescriptor: 0x091a,
+	}
+	extended.Tunnelling = TunnellingInfoDIB{
+		Type: DescriptionTypeTunnellingInfo, MaxAPDULength: 248,
+		Slots: []TunnellingSlot{{0x1103, 0xffff}, {0x1104, 0xfffe}},
+	}
+
+	searchReq := &SearchReqExt{HostInfo: host, Parameters: []SearchParameter{
+		SelectMACAddress(mac), RequestDIBs(DescriptionTypeTunnellingInfo),
+	}}
+
 	// Diagnostic responses do not need to contain the device information.
 	config := DescriptionBlock{IpConfig: full.IpConfig, CurConfig: full.CurConfig, KnxAddr: full.KnxAddr}
 	description := DescriptionRes(full)
 
 	return []packTest{
 		{"search response", &SearchRes{Control: host, DescriptionB: short}, hostData},
+		{"extended search request", searchReq, append(bytes.Clone(hostData), 8, 0x82, 1, 2, 3, 4, 5, 6, 4, 4, 7, 0)},
+		{"extended search response", &SearchResExt{Control: host, DescriptionB: extended}, hostData},
 		{"description response", &description, nil},
 		{"diagnostic request, prog mode", &DiagnosticReq{host, progSelector}, append(bytes.Clone(hostData), 2, 1)},
 		{"diagnostic request, MAC", &DiagnosticReq{host, macSelector}, append(bytes.Clone(hostData), macData...)},
@@ -151,6 +166,8 @@ func TestPack_ZeroValues(t *testing.T) {
 		size int
 	}{
 		{&SearchRes{}, 6 + 8 + 54 + 2},
+		{&SearchReqExt{}, 6 + 8},
+		{&SearchResExt{}, 6 + 8},
 		{&DescriptionRes{}, 6 + 54 + 2},
 		{&DiagnosticReq{}, 6 + 8 + 2},
 		{&DiagnosticRes{}, 6 + 2},

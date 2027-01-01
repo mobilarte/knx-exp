@@ -21,6 +21,10 @@ issues are listed in [TODO.md](TODO.md).
 - DPT 2.003 to 2.012 (control types), 5.100 (fan stage), 9.031 (coefficient), 14.081 (reactive power)
   and 14.1201 (volume flux in l/s).
 - `RoutingLost` and `RoutingBusy` can be packed, so they can now be sent with `RouterSocket.Send`.
+- Extended search for servers with version 2 of the core services: `DiscoverExtended` and
+  `DiscoverExtendedOnInterface` via multicast, `DescribeTunnelExtended` for a single server. Filters
+  select servers by programming mode, MAC address or service. The response can also contain the security
+  service, the tunnels with their addresses, the medium status and the maximum APDU length.
 - `Tunnel.IndividualAddr` returns the individual address that the gateway has assigned to the tunnel.
 - `TunnelConfig.IndividualAddr` requests a specific address. The gateway must support version 2 of the
   tunnelling service. If the gateway assigns another address, `NewTunnel` returns

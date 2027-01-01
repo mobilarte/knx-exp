@@ -145,3 +145,24 @@ func main() {
 	logger.Printf("%# v", pretty.Formatter(servers))
 }
 ```
+
+### Extended search
+
+Servers with version 2 of the core services also support an extended search. It can filter servers and
+returns more information, such as the security service and the tunnels. Older servers do not respond.
+
+```go
+// A single server.
+server, err := knx.DescribeTunnelExtended("10.0.0.7:3671", time.Second)
+if err != nil {
+	log.Fatal(err)
+}
+
+for _, slot := range server.DescriptionB.Tunnelling.Slots {
+	fmt.Println("Tunnel", slot.IndividualAddr)
+}
+
+// All servers that support KNX IP Secure.
+servers, err := knx.DiscoverExtended("224.0.23.12:3671", time.Second,
+	knxnet.SelectService(knxnet.ServiceFamilyTypeSecurity, 1))
+```

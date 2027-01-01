@@ -33,3 +33,33 @@ func DescribeTunnel(address string, searchTimeout time.Duration) (description *k
 
 	return waitFor[*knxnet.DescriptionRes](socket.Inbound(), searchTimeout)
 }
+
+// DescribeTunnelExtended describes a single KNXnet/IP server with an extended search request, which is
+// sent via unicast UDP. In addition to DescribeTunnel, the response can contain the security service,
+// the tunnels and the state of the KNX medium. The address format is "ip:port".
+//
+// It returns ErrResponseTimeout if the server does not respond in time. This is also the case if it does not
+// support version 2 of the core services, or if it does not match the parameters.
+func DescribeTunnelExtended(address string, searchTimeout time.Duration,
+	params ...knxnet.SearchParameter) (description *knxnet.SearchResExt, retErr error) {
+	socket, err := knxnet.DialTunnelUDP(address)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if err := socket.Close(); retErr == nil {
+			retErr = err
+		}
+	}()
+
+	req, err := knxnet.NewSearchReqExt(socket.LocalAddr(), params...)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := socket.Send(req); err != nil {
+		return nil, err
+	}
+
+	return waitFor[*knxnet.SearchResExt](socket.Inbound(), searchTimeout)
+}

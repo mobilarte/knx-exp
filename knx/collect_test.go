@@ -89,3 +89,61 @@ func TestDescribeTunnel(t *testing.T) {
 		t.Errorf("Unexpected response: %+v", res)
 	}
 }
+
+func TestDescribeTunnelExtended(t *testing.T) {
+	server, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = server.Close() }()
+
+	// The server only responds if the request contains the expected parameter and its own address.
+	go func() {
+		buffer := make([]byte, 1024)
+
+		for {
+			n, client, err := server.ReadFromUDP(buffer)
+			if err != nil {
+				return
+			}
+
+			var srv knxnet.Service
+			if _, err := knxnet.Unpack(buffer[:n], &srv); err != nil {
+				continue
+			}
+
+			req, ok := srv.(*knxnet.SearchReqExt)
+			if !ok || len(req.Parameters) != 1 || int(req.Port) != client.Port {
+				continue
+			}
+
+			_, _ = server.WriteToUDP(knxnet.AllocAndPack(&knxnet.SearchResExt{
+				DescriptionB: knxnet.DescriptionBlock{ExtendedInfo: knxnet.ExtendedDeviceInfoDIB{
+					Type: knxnet.DescriptionTypeExtendedDeviceInfo, MaxAPDULength: 240,
+				}},
+			}), client)
+		}
+	}()
+
+	address := server.LocalAddr().String()
+
+	res, err := DescribeTunnelExtended(address, 50*time.Millisecond)
+	if !errors.Is(err, ErrResponseTimeout) || res != nil {
+		t.Errorf("Got %v and error %v, want error %v", res, err, ErrResponseTimeout)
+	}
+
+	res, err = DescribeTunnelExtended(address, 5*time.Second,
+		knxnet.RequestDIBs(knxnet.DescriptionTypeExtendedDeviceInfo))
+	if err != nil {
+		t.Fatalf("Unexpected error: %v", err)
+	}
+
+	if res.DescriptionB.ExtendedInfo.MaxAPDULength != 240 {
+		t.Errorf("Unexpected response: %+v", res)
+	}
+
+	if _, err := DescribeTunnelExtended(address, time.Minute, knxnet.SelectMACAddress(nil)); err == nil {
+		t.Error("Expected an error for an invalid parameter")
+	}
+}

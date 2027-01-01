@@ -36,6 +36,14 @@ const (
 	// DescriptionTypeKNXAddresses describes KNX addresses.
 	DescriptionTypeKNXAddresses DescriptionType = 0x05
 
+	// DescriptionTypeTunnellingInfo describes the tunnels of a server. It is only part of extended
+	// search responses.
+	DescriptionTypeTunnellingInfo DescriptionType = 0x07
+
+	// DescriptionTypeExtendedDeviceInfo describes further device information, such as the state of the
+	// medium. It is only part of extended search responses.
+	DescriptionTypeExtendedDeviceInfo DescriptionType = 0x08
+
 	// DescriptionTypeManufacturerData describes a DIB structure for further data defined by device manufacturer.
 	DescriptionTypeManufacturerData DescriptionType = 0xfe
 )
@@ -349,6 +357,150 @@ func (knxaddr *KnxAddrDIB) Unpack(data []byte) (n uint, err error) {
 	return
 }
 
+// ExtendedDeviceInfoDIB contains further information about a device.
+// 03_08_02 Core v01.06.02 AS.pdf
+// 7.5.4.9 Extended Device Information DIB
+type ExtendedDeviceInfoDIB struct {
+	Type DescriptionType
+
+	// State of the connection to the KNX medium, as in the property PID_MEDIUM_STATUS. It is 0 if
+	// communication is possible.
+	MediumStatus uint8
+
+	// Maximum APDU length of the device itself.
+	MaxAPDULength uint16
+
+	// Device descriptor type 0, the mask version.
+	DeviceDescriptor uint16
+}
+
+// Size returns the packed size.
+func (ExtendedDeviceInfoDIB) Size() uint {
+	return 8
+}
+
+// Pack assembles the structure in the given buffer.
+func (info *ExtendedDeviceInfoDIB) Pack(buffer []byte) {
+	util.PackSome(
+		buffer,
+		uint8(info.Size()), uint8(DescriptionTypeExtendedDeviceInfo),
+		info.MediumStatus, uint8(0), info.MaxAPDULength, info.DeviceDescriptor,
+	)
+}
+
+// Unpack parses the given data in order to initialize the structure. Additional data is ignored,
+// because the figure in the specification leaves room for it.
+func (info *ExtendedDeviceInfoDIB) Unpack(data []byte) (n uint, err error) {
+	var length, reserved uint8
+
+	if n, err = util.UnpackSome(
+		data,
+		&length, (*uint8)(&info.Type),
+		&info.MediumStatus, &reserved, &info.MaxAPDULength, &info.DeviceDescriptor,
+	); err != nil {
+		return
+	}
+
+	if uint(length) < info.Size() {
+		return n, errors.New("extended device info structure length is invalid")
+	}
+
+	return
+}
+
+// These are the bits of a tunnelling slot status.
+const (
+	tunnellingSlotFree       = 1 << 0
+	tunnellingSlotAuthorised = 1 << 1
+	tunnellingSlotUsable     = 1 << 2
+)
+
+// TunnellingSlot describes one of the tunnels that a server supports.
+//
+// Do not rely on the status alone: an MDT SCN-IP100.03 reports 0 for all slots, although they can be
+// used.
+type TunnellingSlot struct {
+	IndividualAddr cemi.IndividualAddr
+	Status         uint16
+}
+
+// Free tells if no client uses the slot.
+func (slot TunnellingSlot) Free() bool {
+	return slot.Status&tunnellingSlotFree != 0
+}
+
+// Authorised tells if the slot can be used without further authorisation. Outside of a secure session,
+// it is false if the slot requires a secure session.
+func (slot TunnellingSlot) Authorised() bool {
+	return slot.Status&tunnellingSlotAuthorised != 0
+}
+
+// Usable tells if the slot can currently be used. It is false if, for example, another slot with the same
+// address is occupied.
+func (slot TunnellingSlot) Usable() bool {
+	return slot.Status&tunnellingSlotUsable != 0
+}
+
+// TunnellingInfoDIB contains information about the tunnels of a server.
+// 03_08_02 Core v01.06.02 AS.pdf
+// 7.5.4.8 Tunnelling Information DIB
+type TunnellingInfoDIB struct {
+	Type DescriptionType
+
+	// Maximum APDU length that the tunnels support.
+	MaxAPDULength uint16
+
+	Slots []TunnellingSlot
+}
+
+// Size returns the packed size.
+func (info *TunnellingInfoDIB) Size() uint {
+	return uint(4 + len(info.Slots)*4)
+}
+
+// Pack assembles the structure in the given buffer.
+func (info *TunnellingInfoDIB) Pack(buffer []byte) {
+	util.PackSome(
+		buffer, uint8(info.Size()), uint8(DescriptionTypeTunnellingInfo), info.MaxAPDULength,
+	)
+
+	offset := uint(4)
+	for _, slot := range info.Slots {
+		util.PackSome(buffer[offset:], uint16(slot.IndividualAddr), slot.Status)
+		offset += 4
+	}
+}
+
+// Unpack parses the given data in order to initialize the structure.
+func (info *TunnellingInfoDIB) Unpack(data []byte) (n uint, err error) {
+	var length uint8
+
+	if n, err = util.UnpackSome(
+		data, &length, (*uint8)(&info.Type), &info.MaxAPDULength,
+	); err != nil {
+		return
+	}
+
+	for n < uint(length) {
+		var slot TunnellingSlot
+
+		nn, err := util.UnpackSome(data[n:], (*uint16)(&slot.IndividualAddr), &slot.Status)
+		if err != nil {
+			return n, errors.New("unable to unpack tunnelling slot")
+		}
+
+		n += nn
+
+		info.Slots = append(info.Slots, slot)
+	}
+
+	if uint(length) != info.Size() {
+		return n, errors.New("tunnelling info structure length is invalid")
+	}
+
+	return
+}
+
 // ServiceFamilyType describes a KNXnet service family type.
 type ServiceFamilyType uint8
 
@@ -368,6 +520,9 @@ const (
 	ServiceFamilyTypeIPRemoteConfigurationAndDiagnosis ServiceFamilyType = 0x07
 	// ServiceFamilyTypeIPObjectServer is the KNXnet/IP Object Server family type.
 	ServiceFamilyTypeIPObjectServer ServiceFamilyType = 0x08
+	// ServiceFamilyTypeSecurity is the KNX IP Secure family type. Servers only report it in extended
+	// search responses.
+	ServiceFamilyTypeSecurity ServiceFamilyType = 0x09
 )
 
 // ServiceFamily describes a KNXnet service supported by a device.
@@ -402,6 +557,8 @@ type DescriptionBlock struct {
 	IpConfig          IpConfigDIB
 	CurConfig         CurConfigDIB
 	KnxAddr           KnxAddrDIB
+	ExtendedInfo      ExtendedDeviceInfoDIB
+	Tunnelling        TunnellingInfoDIB
 	UnknownBlocks     []UnknownDescriptionBlock
 }
 
@@ -498,6 +655,22 @@ func (di *DescriptionBlock) unpack(data []byte, strict bool) (n uint, err error)
 
 			n += uint(length)
 
+		case DescriptionTypeExtendedDeviceInfo:
+			err = unpackOptional(di, data[n:n+uint(length)], &di.ExtendedInfo, strict)
+			if err != nil {
+				return 0, err
+			}
+
+			n += uint(length)
+
+		case DescriptionTypeTunnellingInfo:
+			err = unpackOptional(di, data[n:n+uint(length)], &di.Tunnelling, strict)
+			if err != nil {
+				return 0, err
+			}
+
+			n += uint(length)
+
 		case DescriptionTypeManufacturerData:
 			u := UnknownDescriptionBlock{Type: ty}
 
@@ -547,6 +720,14 @@ func (di *DescriptionBlock) packables(mandatory bool) []util.Packable {
 
 	if di.KnxAddr.Type != 0 {
 		dibs = append(dibs, &di.KnxAddr)
+	}
+
+	if di.ExtendedInfo.Type != 0 {
+		dibs = append(dibs, &di.ExtendedInfo)
+	}
+
+	if di.Tunnelling.Type != 0 {
+		dibs = append(dibs, &di.Tunnelling)
 	}
 
 	for i := range di.UnknownBlocks {

@@ -378,9 +378,10 @@ code. Sections above still refer to the versions of that time.
 - [x] Request a specific individual address when connecting (extended CRI, Tunnelling 5.4.3.2), see
   `TunnelConfig.IndividualAddr`. Only for gateways with version 2 of the tunnelling service. An ABB
   IPR/S with version 1 ignores the request and assigns its own address, `NewTunnel` then returns an error.
-  Not yet tested with version 2.
-- [ ] Extended search, 020Bh and 020Ch (Core 7.6.3 and 7.6.4), with filters for programming mode, MAC
-  address and service. The response can contain two new DIBs: 07h lists the tunnels with their address and
-  whether they are free, 08h has the bus status and the maximum APDU length.
+  An MDT SCN-IP100.03 with version 2 assigns the requested address, tested through UDP and TCP.
+- [x] Extended search, 020Bh and 020Ch (Core 7.6.3 and 7.6.4), with filters for programming mode, MAC
+  address and service, and the new DIBs 07h (tunnels) and 08h (medium status, maximum APDU length). Added on
+  2027-01-01, see `DiscoverExtended` and `DescribeTunnelExtended`. Tested with an MDT SCN-IP100.03, whose
+  tunnel status is always 0. An ABB IPR/S with version 1 does not respond, as expected.
 - [ ] Tunnelling features, 0422h to 0425h (Tunnelling 3), for example the bus connection status.
   Gateways only report changes after the client has enabled this.
