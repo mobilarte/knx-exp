@@ -81,6 +81,78 @@ Use [Tunnel](https://godoc.org/github.com/mobilarte/knx-exp/knx#Tunnel) or
 [Router](https://godoc.org/github.com/mobilarte/knx-exp/knx#Router) for finer control over the
 communication with a gateway or router.
 
+### KNX IP Secure
+
+Encrypts the tunnel and verifies the gateway. Secure tunnelling must be active in the ETS project, which
+also contains the credentials. Keep them out of the source code, for example in environment variables.
+
+```go
+config := knx.DefaultTunnelConfig
+config.Secure = &knxnet.SecureConfig{
+	// ETS usually assigns 2 to the first tunnel, 3 to the second and so on.
+	UserID:                   2,
+	Password:                 os.Getenv("KNX_TUNNEL_PASSWORD"),
+	DeviceAuthenticationCode: os.Getenv("KNX_DEVICE_AUTHENTICATION_CODE"),
+}
+
+// The address of the tunnel that belongs to the user. Otherwise, the gateway may assign another one.
+config.IndividualAddr = cemi.NewIndividualAddr3(1, 1, 10)
+
+client, err := knx.NewGroupTunnel("10.0.0.7:3671", config)
+```
+
+The credentials can also come from a keyring. In ETS, export it in the security settings of the project and
+choose a password for it. Keep the file secret, as it contains the keys of the whole installation.
+
+```go
+ring, err := keyring.Load("project.knxkeys", os.Getenv("KNX_KEYRING_PASSWORD"))
+if err != nil {
+	log.Fatal(err) // keyring.ErrSignature if the password is wrong
+}
+
+tunnel, err := ring.Tunnel(cemi.NewIndividualAddr3(1, 1, 10))
+if err != nil {
+	log.Fatal(err)
+}
+
+config := knx.DefaultTunnelConfig
+config.IndividualAddr = tunnel.Address
+
+config.Secure, err = tunnel.SecureConfig()
+if err != nil {
+	log.Fatal(err)
+}
+```
+
+Gateways with active secure tunnelling can refuse connections without `Secure`. The MDT SCN-IP100.03 then
+returns `knxnet.ErrConnectionType`.
+
+### KNX Data Secure
+
+Encrypts the telegrams to secure group addresses, from device to device. It can be combined with KNX IP
+Secure. In ETS, assign the group addresses to the tunnel, download the devices and then export the keyring.
+Otherwise, the devices ignore the telegrams, without an error.
+
+```go
+// See above for loading the keyring.
+config.DataSecure, err = ring.DataSecureConfig(config.IndividualAddr)
+if err != nil {
+	log.Fatal(err)
+}
+
+// Shows why a telegram does not arrive.
+config.DataSecure.Rejected = func(source cemi.IndividualAddr, destination cemi.GroupAddr, reason error) {
+	log.Printf("Discarded telegram from %v to %v: %v", source, destination, reason)
+}
+
+// Secure and other group addresses are used in the same way.
+client, err := knx.NewGroupTunnel("10.0.0.7:3671", config)
+```
+
+Use `SaveSequence` to store the last sequence number of each sender, and put them into `Senders` after a
+restart. Otherwise, an attacker can repeat recorded telegrams. Sending starts with the current time, so the
+clock of the computer must be correct.
+
 ### Tunnelling features
 
 Gateways with version 2 of the tunnelling service can tell if they are connected to the KNX bus, and

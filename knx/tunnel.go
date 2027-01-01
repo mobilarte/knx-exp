@@ -45,6 +45,15 @@ type TunnelConfig struct {
 	// UseTCP configures whether to connect to the gateway using TCP.
 	UseTCP bool
 
+	// Secure encrypts the connection with KNX IP Secure, if it is not nil. This always uses TCP. Keep the
+	// credentials out of the source code. Set IndividualAddr to the address of the tunnel that belongs to
+	// the user, as the gateway may assign another one otherwise.
+	Secure *knxnet.SecureConfig
+
+	// DataSecure encrypts the telegrams to secure group addresses with KNX Data Secure, if it is not nil. It
+	// requires IndividualAddr, and is independent of Secure.
+	DataSecure *DataSecureConfig
+
 	// IndividualAddr requests a specific individual address for the tunnel. It must be one of the
 	// tunnelling addresses of the gateway, which has to support version 2 of the tunnelling service.
 	// Older gateways may refuse the request, not respond, or assign another address. In the last case,
@@ -224,6 +233,9 @@ type Tunnel struct {
 	layer   knxnet.TunnelLayer
 	config  TunnelConfig
 
+	// Encrypts and decrypts telegrams to secure group addresses. It is nil if there are none.
+	dataSecure *dataSecure
+
 	// Current connection. It is nil while reconnecting; up is closed when there is a new one.
 	linkMu sync.Mutex
 	link   *tunnelLink
@@ -257,10 +269,18 @@ type Tunnel struct {
 // TunnelConfig.ReconnectTimeout. If this fails, the tunnel terminates and closes its inbound channel.
 // The caller then has to create a new tunnel.
 func NewTunnel(gatewayAddr string, layer knxnet.TunnelLayer, config TunnelConfig) (*Tunnel, error) {
+	secure, err := newDataSecure(config.DataSecure, config.IndividualAddr, time.Now())
+	if err != nil {
+		return nil, err
+	}
+
 	client := &Tunnel{
 		address: gatewayAddr,
 		layer:   layer,
 		config:  checkTunnelConfig(config),
+
+		dataSecure: secure,
+
 		inbound: make(chan cemi.Message, inboundBufferSize),
 		ended:   make(chan struct{}),
 
@@ -293,6 +313,9 @@ func (conn *Tunnel) Close() {
 
 // Inbound retrieves the channel which transmits incoming data. The channel is closed when
 // the tunnel is closed, or when the connection is lost and reconnecting fails.
+//
+// With TunnelConfig.DataSecure, indications for secure group addresses are already decrypted and verified.
+// Confirmations of sent telegrams stay encrypted.
 func (conn *Tunnel) Inbound() <-chan cemi.Message {
 	return conn.inbound
 }
@@ -368,6 +391,16 @@ func checkTunnelConfig(config TunnelConfig) TunnelConfig {
 
 	if config.ReconnectTimeout == 0 {
 		config.ReconnectTimeout = DefaultTunnelConfig.ReconnectTimeout
+	}
+
+	if config.Secure != nil {
+		// The caller may change the original.
+		secure := *config.Secure
+		config.Secure = &secure
+
+		// 03_08_09 KNX IP Secure v01.01.02 AS.pdf
+		// 2.2.3.3 Defending against replay attacks
+		config.UseTCP = true
 	}
 
 	return config
@@ -458,31 +491,24 @@ func (conn *Tunnel) waitLink() (*tunnelLink, error) {
 // connecting through TCP can take long.
 func (conn *Tunnel) dial(ctx context.Context) (knxnet.Socket, error) {
 	type result struct {
-		sock *knxnet.TunnelSocket
+		sock knxnet.Socket
 		err  error
 	}
 
 	results := make(chan result, 1)
 
 	go func() {
-		var res result
-
-		if conn.config.UseTCP {
-			res.sock, res.err = knxnet.DialTunnelTCP(conn.address)
-		} else {
-			res.sock, res.err = knxnet.DialTunnelUDP(conn.address)
-		}
-
-		results <- res
+		sock, err := conn.dialSocket(ctx)
+		results <- result{sock, err}
 	}()
 
 	select {
 	case res := <-results:
-		if res.err != nil {
-			return nil, res.err
+		if res.err != nil && ctx.Err() != nil {
+			return nil, contextError(ctx)
 		}
 
-		return res.sock, nil
+		return res.sock, res.err
 
 	case <-ctx.Done():
 		// Nobody will use the socket any more.
@@ -494,6 +520,30 @@ func (conn *Tunnel) dial(ctx context.Context) (knxnet.Socket, error) {
 
 		return nil, contextError(ctx)
 	}
+}
+
+// dialSocket opens the kind of socket that has been configured.
+func (conn *Tunnel) dialSocket(ctx context.Context) (knxnet.Socket, error) {
+	var (
+		sock knxnet.Socket
+		err  error
+	)
+
+	switch {
+	case conn.config.Secure != nil:
+		sock, err = knxnet.DialTunnelSecure(ctx, conn.address, *conn.config.Secure)
+	case conn.config.UseTCP:
+		sock, err = knxnet.DialTunnelTCP(conn.address)
+	default:
+		sock, err = knxnet.DialTunnelUDP(conn.address)
+	}
+
+	// The interface would not be nil, as it contains a type.
+	if err != nil {
+		return nil, err
+	}
+
+	return sock, nil
 }
 
 // connect opens a socket and establishes a connection within the response timeout.
@@ -538,6 +588,11 @@ func (conn *Tunnel) reconnect(ctx context.Context) (*tunnelLink, error) {
 		}
 
 		if code, denied := errors.AsType[knxnet.ErrCode](err); denied && !isTemporary(code) {
+			return nil, err
+		}
+
+		// The password has probably been changed.
+		if errors.Is(err, knxnet.SessionAuthenticationFailed) {
 			return nil, err
 		}
 
@@ -709,6 +764,12 @@ func (conn *Tunnel) requestTunnel(data cemi.Message) error {
 		return err
 	}
 
+	// The lock also keeps the sequence numbers of KNX Data Secure in the right order.
+	data, err = conn.dataSecure.protect(data)
+	if err != nil {
+		return err
+	}
+
 	return conn.sendRequest(link, func(seqNumber uint8) knxnet.ServicePackable {
 		return &knxnet.TunnelReq{Channel: link.channel, SeqNumber: seqNumber, Payload: data}
 	})
@@ -844,7 +905,9 @@ func (conn *Tunnel) handleTunnelReq(
 ) error {
 	return conn.acceptRequest(link, req.Channel, req.SeqNumber, seqNumber, func() {
 		// Send tunnel data to the client without blocking this goroutine for too long.
-		conn.pushInbound(req.Payload)
+		if msg := conn.dataSecure.unprotect(req.Payload); msg != nil {
+			conn.pushInbound(msg)
+		}
 	})
 }
 

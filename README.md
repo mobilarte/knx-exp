@@ -20,11 +20,16 @@ The package structure is the same as in the original repository.
  **knx/knxnet**    | KNXnet/IP protocol services
  **knx/dpt**       | Datapoint types
  **knx/cemi**      | cEMI-encoded frames
+ **knx/keyring**   | Keyrings (`.knxkeys`) exported from ETS
 
 ## Security
 
-KNX Secure (KNX IP Secure and KNX Data Secure) is not yet supported. All traffic is unencrypted
-and not authenticated, so only use this library in networks you trust.
+Tunnels can be encrypted with KNX IP Secure, see `TunnelConfig.Secure`. The package
+`knx/keyring` reads the credentials from an ETS keyring. Without `Secure`, all traffic is unencrypted and
+not authenticated.
+
+Telegrams to secure group addresses can be encrypted with KNX Data Secure, see `TunnelConfig.DataSecure`.
+Both only work with tunnels. Secure routing is not yet supported, see [SECURE.md](SECURE.md).
 
 ## Requirements
 

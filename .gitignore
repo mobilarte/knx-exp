@@ -12,3 +12,7 @@ docs/
 
 # Superseded changelog, kept locally
 CHANGELOG_old.md
+
+# Secret: ETS keyrings, except for the public samples
+*.knxkeys
+!knx/keyring/testdata/*.knxkeys
