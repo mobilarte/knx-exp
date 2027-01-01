@@ -227,7 +227,8 @@ func testTelegram() cemi.Message {
 func waitUntil(t *testing.T, what string, condition func() bool) {
 	t.Helper()
 
-	for deadline := time.Now().Add(5 * time.Second); !condition(); time.Sleep(5 * time.Millisecond) {
+	// Deriving the keys for KNX IP Secure takes long with the race detector on a busy computer.
+	for deadline := time.Now().Add(20 * time.Second); !condition(); time.Sleep(5 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatalf("Timeout while waiting for: %s", what)
 		}

@@ -50,6 +50,12 @@ const (
 	DiagnosticResService     ServiceID = 0x0741
 	BasicConfReqService      ServiceID = 0x0742
 	BasicConfResetService    ServiceID = 0x0743
+	SecureWrapperService     ServiceID = 0x0950
+	SessionReqService        ServiceID = 0x0951
+	SessionResService        ServiceID = 0x0952
+	SessionAuthService       ServiceID = 0x0953
+	SessionStatusService     ServiceID = 0x0954
+	TimerNotifyService       ServiceID = 0x0955
 )
 
 // Service describes a KNXnet/IP service.
@@ -253,6 +259,24 @@ func Unpack(data []byte, srv *Service) (uint, error) {
 
 	case BasicConfReqService:
 		body = &BasicConfigurationReq{}
+
+	case SecureWrapperService:
+		body = &SecureWrapper{}
+
+	case SessionReqService:
+		body = &SessionReq{}
+
+	case SessionResService:
+		body = &SessionRes{}
+
+	case SessionAuthService:
+		body = &SessionAuth{}
+
+	case SessionStatusService:
+		body = &SessionStatus{}
+
+	case TimerNotifyService:
+		body = &TimerNotify{}
 
 	default:
 		body = &UnknownService{service: srvID}

@@ -388,3 +388,41 @@ code. Sections above still refer to the versions of that time.
   `Tunnel.GetFeature`, `SetFeature` and `FeatureInfo`. Reading and enabling the reports work with an MDT
   SCN-IP100.03 via UDP and TCP. An ABB IPR/S with version 1 gives `ErrFeaturesNotSupported`. Not tested
   with a device: a reported change, and changing the individual address.
+
+## 10. Secure tunnels of the MDT SCN-IP100.03
+
+On 2027-01-01, a router with firmware R3.06 sent the `TUNNELLING_REQUEST` frames of its secure tunnels without
+encryption for a while. We discard them, as 03_08_09 requires, so the tunnel connected but received nothing. Secure
+routing was not affected. The tests are described in [SECURE.md](SECURE.md).
+
+- Afternoon: the tunnels work.
+- 15:35 to 16:19: none of the 4 tunnels encrypts these frames. A restart and another filter setting do not help.
+- 16:37: both applications (router and email) downloaded again with ETS, without other changes.
+- From 17:26: all 4 tunnels encrypt them again.
+
+So the download has probably solved it. We do not know the cause, and it can happen again.
+
+xknx has the same problem. Since [#2009](https://github.com/XKNX/xknx/pull/2009), it accepts plain
+`TUNNELLING_REQUEST` and `DISCONNECT_REQUEST` frames until the gateway sends the first encrypted
+`TUNNELLING_REQUEST`, and logs a warning.
+
+- [x] Download both applications again. Helped on 2027-01-01, try this first if it happens again.
+- [ ] Ask the MDT support (support@mdt.de):
+  - Can a SCN-IP100.03 be updated from R3.06 to V4.0.9? The
+    [product page](https://www.mdt-group.com/products/product-detail/system-devices/system-devices/ip-router.html)
+    mentions no limit for the hardware, but we have found no confirmation.
+  - Is the problem known, and does V4.0.9 solve it? The download has no release notes.
+  - Which version of the ETS application does it need?
+- [ ] Update the firmware if MDT confirms it. This needs the web interface and the keys on the device, and resets it
+  to factory settings. Before, save the ETS project with the device certificate (FDSK), and note the settings of the
+  web interface. Afterwards, download the physical address and the application again. A new keyring is only
+  necessary if the keys in the ETS project change.
+- [ ] After an update, repeat the tests with the tunnels and with secure routing. The filter of the router must
+  allow the group addresses, otherwise nothing is received through routing.
+- [ ] If it happens again, consider an option that accepts plain frames like xknx. It must be off by default:
+  others in the network could then read and forge telegrams of the tunnel. Only group addresses with KNX Data
+  Secure would still be protected.
+
+The router can also assign another tunnel than expected
+([Home Assistant #160045](https://github.com/home-assistant/core/issues/160045)). Set
+`TunnelConfig.IndividualAddr` to avoid this.

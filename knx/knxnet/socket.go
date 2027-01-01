@@ -5,6 +5,7 @@ package knxnet
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -94,6 +95,10 @@ func DialTunnelUDP(address string) (*TunnelSocket, error) {
 // DialTunnelTCP creates a new Socket which can used to exchange KNXnet/IP packets with a single
 // endpoint through TCP.
 func DialTunnelTCP(address string) (*TunnelSocket, error) {
+	return dialTunnelTCP(context.Background(), address)
+}
+
+func dialTunnelTCP(ctx context.Context, address string) (*TunnelSocket, error) {
 	addr, err := net.ResolveTCPAddr("tcp4", address)
 	if err != nil {
 		return nil, err
@@ -103,12 +108,9 @@ func DialTunnelTCP(address string) (*TunnelSocket, error) {
 		return nil, fmt.Errorf("cannot tunnel to multicast address")
 	}
 
-	conn, err := net.DialTCP("tcp4", nil, addr)
-	if err != nil {
-		return nil, err
-	}
+	dialer := net.Dialer{}
 
-	err = conn.SetDeadline(time.Time{})
+	conn, err := dialer.DialContext(ctx, "tcp4", addr.String())
 	if err != nil {
 		return nil, err
 	}
@@ -116,7 +118,7 @@ func DialTunnelTCP(address string) (*TunnelSocket, error) {
 	inbound := make(chan Service)
 	closer := newCloser()
 
-	go serveTCPSocket(conn, addr, inbound, closer.done)
+	go serveTCPSocket(conn, inbound, closer.done)
 
 	return &TunnelSocket{conn, nil, inbound, closer}, nil
 }
@@ -355,7 +357,7 @@ func serveUDPSocket(conn *net.UDPConn, ip net.IP, inbound chan<- Service, done <
 }
 
 // serveTCPSocket is the receiver worker for a TCP socket.
-func serveTCPSocket(conn *net.TCPConn, _ *net.TCPAddr, inbound chan<- Service, done <-chan struct{}) {
+func serveTCPSocket(conn net.Conn, inbound chan<- Service, done <-chan struct{}) {
 	util.Log(conn, "Started worker")
 	defer util.Log(conn, "Worker exited")
 

@@ -134,6 +134,8 @@ func FuzzUnpack(f *testing.F) {
 		TunnelReqService, TunnelResService, RoutingLostService, RoutingBusyService,
 		TunnelFeatureGetService, TunnelFeatureResService, TunnelFeatureSetService, TunnelFeatureInfoService,
 		DiagnosticReqService, DiagnosticResService, BasicConfReqService,
+		SecureWrapperService, SessionReqService, SessionResService, SessionAuthService, SessionStatusService,
+		TimerNotifyService,
 	} {
 		f.Add([]byte{6, 16, byte(id >> 8), byte(id), 0, 10, 4, 1, 0, 0})
 	}

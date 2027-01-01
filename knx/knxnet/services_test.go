@@ -106,6 +106,39 @@ func serviceTests() []serviceTest {
 			[]byte{4, 7, 200, 4}, 0,
 		},
 		{
+			"secure wrapper",
+			&SecureWrapper{
+				SessionID: 0x0102, Sequence: 0x030405060708, SerialNumber: [6]byte{1, 2, 3, 4, 5, 6}, Tag: 0x0a0b,
+				Data: []byte{11, 12, 13, 14, 15, 16, 17}, MAC: [16]byte{21, 15: 22},
+			},
+			[]byte{
+				1, 2, 3, 4, 5, 6, 7, 8, 1, 2, 3, 4, 5, 6, 0x0a, 0x0b, 11, 12, 13, 14, 15, 16, 17,
+				21, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 22,
+			}, 0,
+		},
+		{
+			"session request", &SessionReq{Control: tcp, PublicKey: [32]byte{1, 31: 2}},
+			slices.Concat(tcpData, []byte{1}, make([]byte, 30), []byte{2}), 0,
+		},
+		{
+			"session response",
+			&SessionRes{SessionID: 0x0102, PublicKey: [32]byte{1, 31: 2}, MAC: [16]byte{3, 15: 4}},
+			slices.Concat([]byte{1, 2, 1}, make([]byte, 30), []byte{2, 3}, make([]byte, 14), []byte{4}), 0,
+		},
+		{
+			"session authenticate", &SessionAuth{UserID: 2, MAC: [16]byte{3, 15: 4}},
+			slices.Concat([]byte{0, 2, 3}, make([]byte, 14), []byte{4}), 0,
+		},
+		{"session status", &SessionStatus{Status: SessionClosed}, []byte{5, 0}, 0},
+		{
+			"timer notify",
+			&TimerNotify{
+				Time: 0x010203040506, SerialNumber: [6]byte{11, 12, 13, 14, 15, 16}, Tag: 0x1718,
+				MAC: [16]byte{21, 15: 22},
+			},
+			slices.Concat([]byte{1, 2, 3, 4, 5, 6, 11, 12, 13, 14, 15, 16, 0x17, 0x18, 21}, make([]byte, 14), []byte{22}), 0,
+		},
+		{
 			"tunnel feature get",
 			&TunnelFeatureGet{Channel: 1, SeqNumber: 23, Feature: FeatureBusConnectionStatus},
 			[]byte{4, 1, 23, 0, 3, 0}, 0,
@@ -211,8 +244,8 @@ func TestService_AllCovered(t *testing.T) {
 		}
 	}
 
-	if supported != 24 {
-		t.Errorf("Found %d supported services, want 24", supported)
+	if supported != 30 {
+		t.Errorf("Found %d supported services, want 30", supported)
 	}
 }
 

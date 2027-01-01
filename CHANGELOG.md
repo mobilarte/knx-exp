@@ -29,6 +29,19 @@ issues are listed in [TODO.md](TODO.md).
 - `TunnelConfig.IndividualAddr` requests a specific address. The gateway must support version 2 of the
   tunnelling service. If the gateway assigns another address, `NewTunnel` returns
   `ErrOtherIndividualAddr`.
+- KNX IP Secure for tunnels: `TunnelConfig.Secure` encrypts the connection and verifies the gateway. It
+  needs the user ID, the password of the tunnel and the device authentication code from ETS, and always
+  uses TCP. `knxnet.DialTunnelSecure` provides the same for a socket. Wrong credentials lead to
+  `knxnet.SessionAuthenticationFailed` or `knxnet.ErrDeviceAuthentication`. Not reviewed by a security
+  expert.
+- Package `knx/keyring` reads and decrypts the keyring (`.knxkeys`) of an ETS project. `Keyring.Tunnel` and
+  `Interface.SecureConfig` provide the credentials for `TunnelConfig.Secure`.
+- KNX IP Secure for routing: `RouterConfig.Secure` encrypts all packets with the backbone key, and keeps the
+  common time of the multicast group synchronized. `Backbone.SecureConfig` of the keyring provides the
+  settings. Not reviewed by a security expert.
+- KNX Data Secure: `DataSecure` in `TunnelConfig` and `RouterConfig` encrypts the telegrams to secure group addresses,
+  and discards received ones that are not valid. `Keyring.DataSecureConfig` provides the keys and senders. Not
+  reviewed by a security expert.
 - Tunnelling features, for gateways with version 2 of the tunnelling service. `Tunnel.GetFeature` and
   `Tunnel.SetFeature` read and write them, for example the state of the bus connection or the maximum
   APDU length. `Tunnel.FeatureInfo` delivers changes that the gateway reports. Older gateways lead to
