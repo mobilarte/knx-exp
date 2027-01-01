@@ -170,7 +170,7 @@ For each step:
 - [x] Step 2, tested on 2027-01-01 with a keyring from ETS 6.4.1:
   - [x] Read the keyring. A wrong password gives the expected error.
   - [x] Connect to all 4 tunnels with the credentials from the keyring.
-- [ ] Step 3, tested on 2027-01-01 with two secure group addresses of the MDT:
+- [x] Step 3, tested on 2027-01-01 with two secure group addresses of the MDT:
   - [x] Read a value, write it, and receive the change that the device reports. Also after many restarts.
   - [x] The device does not answer without encryption, with a wrong key, or through a tunnel that the group
     address is not assigned to. There is no error message in these cases.
@@ -179,7 +179,7 @@ For each step:
   - The first two attempts got no answer. We could not reproduce this, and all later ones worked.
   - [x] Receive a long value (19.001, 8 bytes), together with step 4.
   - [x] Read a long value, through secure routing.
-  - [ ] Read a long value through a tunnel, see the open problem below.
+  - [x] Read a long value through a tunnel.
 - [x] Step 4, tested on 2027-01-01 with the backbone key from the keyring:
   - [x] Join the group of the MDT within 0.3 seconds. Its answer has the correct MAC.
   - [x] The group time stays within 1 ms during 11 minutes.
@@ -190,11 +190,12 @@ For each step:
     one got no answer, as in step 3.
   - Delayed and repeated frames, and the start without other devices, are only covered by our own tests.
 
-Open problem: later on 2027-01-01, the MDT sent the `TUNNELLING_REQUEST` frames of all 4 secure tunnels without
-encryption, although the session and the connect response were encrypted and plain tunnels were refused. We discard
-such frames, so nothing was received through a tunnel. The code that had worked before (step 3) showed the same.
-Neither a restart of the device nor the previous setting of its filter helped. xknx knows the same problem, see
-section 10 of [TODO.md](TODO.md).
+Problem with the device: later on 2027-01-01, the MDT sent the `TUNNELLING_REQUEST` frames of all 4 secure tunnels
+without encryption, although the session and the connect response were encrypted and plain tunnels were refused. We
+discard such frames, so nothing was received through a tunnel. The code that had worked before (step 3) showed the
+same. Neither a restart of the device nor the previous setting of its filter helped. After downloading both
+applications of the device again, all 4 tunnels were encrypted and worked. The cause is not known, see section 10 of
+[TODO.md](TODO.md).
 
 ## Difficulties
 
