@@ -95,6 +95,13 @@ type tunnelLink struct {
 	ack   chan *knxnet.TunnelRes
 	state chan knxnet.ErrCode
 
+	// Responses for the sender of a feature request.
+	features    chan *knxnet.TunnelFeatureRes
+	description chan *knxnet.DescriptionRes
+
+	// The gateway has reported that it supports features, protected by Tunnel.featureMu.
+	hasFeatures bool
+
 	// Tells the server routine that a sender can no longer use the connection.
 	failed chan struct{}
 
@@ -111,6 +118,9 @@ func newTunnelLink(sock knxnet.Socket, channel uint8, control knxnet.HostInfo) *
 		state:   make(chan knxnet.ErrCode, 1),
 		failed:  make(chan struct{}, 1),
 		down:    make(chan struct{}),
+
+		features:    make(chan *knxnet.TunnelFeatureRes, featureBufferSize),
+		description: make(chan *knxnet.DescriptionRes, 1),
 	}
 }
 
@@ -225,8 +235,15 @@ type Tunnel struct {
 	// Only one request may be sent at a time.
 	seqMu sync.Mutex
 
+	// Only one feature request may be pending at a time. It is locked before seqMu.
+	featureMu sync.Mutex
+
+	// Enable the feature information after reconnecting, protected by featureMu.
+	restoreInfo bool
+
 	// Incoming requests
-	inbound chan cemi.Message
+	inbound     chan cemi.Message
+	featureInfo chan knxnet.TunnelFeatureInfo
 
 	// Goroutine controller
 	cancel context.CancelFunc
@@ -246,6 +263,8 @@ func NewTunnel(gatewayAddr string, layer knxnet.TunnelLayer, config TunnelConfig
 		config:  checkTunnelConfig(config),
 		inbound: make(chan cemi.Message, inboundBufferSize),
 		ended:   make(chan struct{}),
+
+		featureInfo: make(chan knxnet.TunnelFeatureInfo, inboundBufferSize),
 	}
 
 	// Connect to the gateway.
@@ -690,15 +709,21 @@ func (conn *Tunnel) requestTunnel(data cemi.Message) error {
 		return err
 	}
 
-	req := &knxnet.TunnelReq{
-		Channel: link.channel,
-		Payload: data,
-	}
+	return conn.sendRequest(link, func(seqNumber uint8) knxnet.ServicePackable {
+		return &knxnet.TunnelReq{Channel: link.channel, SeqNumber: seqNumber, Payload: data}
+	})
+}
 
+// sendRequest sends a request that contains a sequence number and waits for its acknowledgement. The
+// caller must hold seqMu.
+func (conn *Tunnel) sendRequest(
+	link *tunnelLink,
+	build func(seqNumber uint8) knxnet.ServicePackable,
+) error {
 	if conn.config.UseTCP {
 		// In TCP mode there are no acknowledegments at the KNXnet/IP level and the sequence number is
 		// not used. We don't require dealing with resending and other failure scenarios.
-		err = link.sock.Send(req)
+		err := link.sock.Send(build(0))
 		if err != nil {
 			// Part of the request may have been sent, so the stream is unusable.
 			conn.failLink(link)
@@ -708,7 +733,9 @@ func (conn *Tunnel) requestTunnel(data cemi.Message) error {
 		return nil
 	}
 
-	req.SeqNumber = link.seqNumber
+	var err error
+
+	req := build(link.seqNumber)
 
 	// Discard late responses to earlier requests.
 	drain(link.ack)
@@ -810,36 +837,47 @@ func (conn *Tunnel) pushInbound(msg cemi.Message) {
 
 // handleTunnelReq validates the request, pushes the data to the client and acknowledges the
 // request for the gateway.
-// 03_08_04 Tunnelling v01.07.01 AS.pdf
-// 2.6 Frame confirmation
 func (conn *Tunnel) handleTunnelReq(
 	link *tunnelLink,
 	req *knxnet.TunnelReq,
 	seqNumber *uint8,
 ) error {
+	return conn.acceptRequest(link, req.Channel, req.SeqNumber, seqNumber, func() {
+		// Send tunnel data to the client without blocking this goroutine for too long.
+		conn.pushInbound(req.Payload)
+	})
+}
+
+// acceptRequest validates a request with the given channel and sequence number, and acknowledges it for
+// the gateway. It calls deliver unless the request is a repetition.
+// 03_08_04 Tunnelling v01.07.01 AS.pdf
+// 2.6 Frame confirmation
+func (conn *Tunnel) acceptRequest(
+	link *tunnelLink,
+	channel, received uint8,
+	seqNumber *uint8,
+	deliver func(),
+) error {
 	// Validate the request channel.
-	if req.Channel != link.channel {
+	if channel != link.channel {
 		return errors.New("invalid communication channel in tunnel request")
 	}
 
 	// In TCP connections, we don't need to check the sequence number and we don't need to acknowledge the
 	// tunnelling request.
 	if conn.config.UseTCP {
-		// Send tunnel data to the client without blocking this goroutine for too long.
-		conn.pushInbound(req.Payload)
-
+		deliver()
 		return nil
 	}
 
 	expected := *seqNumber
 
 	// Is the sequence number what we expected?
-	if req.SeqNumber == expected {
+	if received == expected {
 		*seqNumber++
 
-		// Send tunnel data to the client without blocking this goroutine for too long.
-		conn.pushInbound(req.Payload)
-	} else if req.SeqNumber != expected-1 {
+		deliver()
+	} else if received != expected-1 {
 		// The sequence number is out of the range which we would have to acknowledge.
 		return errors.New("out of sequence tunnel acknowledgement")
 	}
@@ -847,7 +885,7 @@ func (conn *Tunnel) handleTunnelReq(
 	// Send the acknowledgement.
 	return link.sendData(&knxnet.TunnelRes{
 		Channel:   link.channel,
-		SeqNumber: req.SeqNumber,
+		SeqNumber: received,
 		Status:    0,
 	})
 }
@@ -954,6 +992,25 @@ func (conn *Tunnel) process(ctx context.Context, link *tunnelLink) error {
 					util.Log(conn, "Error while handling tunnel response %v: %v", msg, err)
 				}
 
+			case *knxnet.TunnelFeatureRes:
+				err := conn.handleFeatureRes(link, msg, &seqNumber)
+				if err != nil {
+					util.Log(conn, "Error while handling feature response %v: %v", msg, err)
+				}
+
+			case *knxnet.TunnelFeatureInfo:
+				err := conn.handleFeatureInfo(link, msg, &seqNumber)
+				if err != nil {
+					util.Log(conn, "Error while handling feature information %v: %v", msg, err)
+				}
+
+			case *knxnet.DescriptionRes:
+				// If there is already a description, nobody has asked for another one.
+				select {
+				case link.description <- msg:
+				default:
+				}
+
 			case *knxnet.ConnStateRes:
 				err := conn.handleConnStateRes(link, msg)
 				if err != nil {
@@ -976,6 +1033,7 @@ func (conn *Tunnel) serve(ctx context.Context, link *tunnelLink) {
 	defer conn.cancel()
 	defer close(conn.ended)
 	defer close(conn.inbound)
+	defer close(conn.featureInfo)
 
 	for {
 		started := time.Now()
@@ -1012,5 +1070,7 @@ func (conn *Tunnel) serve(ctx context.Context, link *tunnelLink) {
 
 		util.Log(conn, "Reconnect succeeded")
 		conn.setLink(link)
+
+		go conn.restoreFeatureInfo(link)
 	}
 }

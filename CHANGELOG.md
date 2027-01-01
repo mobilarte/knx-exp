@@ -29,6 +29,10 @@ issues are listed in [TODO.md](TODO.md).
 - `TunnelConfig.IndividualAddr` requests a specific address. The gateway must support version 2 of the
   tunnelling service. If the gateway assigns another address, `NewTunnel` returns
   `ErrOtherIndividualAddr`.
+- Tunnelling features, for gateways with version 2 of the tunnelling service. `Tunnel.GetFeature` and
+  `Tunnel.SetFeature` read and write them, for example the state of the bus connection or the maximum
+  APDU length. `Tunnel.FeatureInfo` delivers changes that the gateway reports. Older gateways lead to
+  `ErrFeaturesNotSupported`.
 - Error codes `ErrAuthorisation` (28h), `ErrNoTunnellingAddress` (2Dh) and `ErrConnectionInUse` (2Eh).
 
 ### Fixed

@@ -105,6 +105,33 @@ func serviceTests() []serviceTest {
 			"tunnel response", &TunnelRes{Channel: 7, SeqNumber: 200, Status: ErrSequenceNumber},
 			[]byte{4, 7, 200, 4}, 0,
 		},
+		{
+			"tunnel feature get",
+			&TunnelFeatureGet{Channel: 1, SeqNumber: 23, Feature: FeatureBusConnectionStatus},
+			[]byte{4, 1, 23, 0, 3, 0}, 0,
+		},
+		{
+			"tunnel feature response",
+			&TunnelFeatureRes{Channel: 1, SeqNumber: 23, Feature: FeatureMaxAPDULength, Value: []byte{0, 240}},
+			[]byte{4, 1, 23, 0, 7, 0, 0, 240}, 0,
+		},
+		{
+			"tunnel feature error",
+			&TunnelFeatureRes{Channel: 1, SeqNumber: 23, Feature: 0x42, Code: ReturnAddressVoid},
+			[]byte{4, 1, 23, 0, 0x42, 0xfd}, 0,
+		},
+		{
+			"tunnel feature set",
+			&TunnelFeatureSet{Channel: 1, SeqNumber: 23, Feature: FeatureInfoServiceEnable, Value: []byte{1}},
+			[]byte{4, 1, 23, 0, 8, 0, 1}, 0,
+		},
+		{
+			"tunnel feature info",
+			&TunnelFeatureInfo{
+				Channel: 1, SeqNumber: 23, Feature: FeatureIndividualAddress, Value: []byte{0x20, 0x02},
+			},
+			[]byte{4, 1, 23, 0, 6, 0, 0x20, 0x02}, 0,
+		},
 
 		{
 			"routing indication", &RoutingInd{Payload: &cemi.LDataInd{LData: ldata}},
@@ -184,8 +211,8 @@ func TestService_AllCovered(t *testing.T) {
 		}
 	}
 
-	if supported != 20 {
-		t.Errorf("Found %d supported services, want 20", supported)
+	if supported != 24 {
+		t.Errorf("Found %d supported services, want 24", supported)
 	}
 }
 

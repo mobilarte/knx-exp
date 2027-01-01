@@ -59,7 +59,8 @@ func (gw *testGateway) handle(frame []byte, send func(res knxnet.ServicePackable
 	switch req.service {
 	case knxnet.ConnReqService:
 		gw.links++
-	case knxnet.TunnelReqService:
+	case knxnet.TunnelReqService, knxnet.TunnelResService,
+		knxnet.TunnelFeatureGetService, knxnet.TunnelFeatureSetService:
 		req.channel, req.seqNumber = frame[7], frame[8]
 	default:
 		req.channel = frame[6]

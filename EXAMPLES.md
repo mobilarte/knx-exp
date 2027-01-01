@@ -81,6 +81,33 @@ Use [Tunnel](https://godoc.org/github.com/mobilarte/knx-exp/knx#Tunnel) or
 [Router](https://godoc.org/github.com/mobilarte/knx-exp/knx#Router) for finer control over the
 communication with a gateway or router.
 
+### Tunnelling features
+
+Gateways with version 2 of the tunnelling service can tell if they are connected to the KNX bus, and
+report when this changes. `GroupTunnel` has the same methods. With older gateways, they return
+`ErrFeaturesNotSupported`.
+
+```go
+// The tunnel enables this again after reconnecting.
+err := client.SetFeature(knxnet.FeatureInfoServiceEnable, []byte{1})
+if err != nil {
+	log.Fatal(err)
+}
+
+status, err := client.GetFeature(knxnet.FeatureBusConnectionStatus)
+if err != nil {
+	log.Fatal(err)
+}
+
+fmt.Println("Connected to the bus:", status[0] == 1)
+
+go func() {
+	for info := range client.FeatureInfo() {
+		fmt.Printf("%v: % x\n", info.Feature, info.Value)
+	}
+}()
+```
+
 ## Discover all KNXnet/IP Servers
 
 The following example shows how to discover all routers/gateways on a network.

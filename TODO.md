@@ -383,5 +383,8 @@ code. Sections above still refer to the versions of that time.
   address and service, and the new DIBs 07h (tunnels) and 08h (medium status, maximum APDU length). Added on
   2027-01-01, see `DiscoverExtended` and `DescribeTunnelExtended`. Tested with an MDT SCN-IP100.03, whose
   tunnel status is always 0. An ABB IPR/S with version 1 does not respond, as expected.
-- [ ] Tunnelling features, 0422h to 0425h (Tunnelling 3), for example the bus connection status.
-  Gateways only report changes after the client has enabled this.
+- [x] Tunnelling features, 0422h to 0425h (Tunnelling 3), for example the bus connection status.
+  Gateways only report changes after the client has enabled this. Added on 2027-01-01, see
+  `Tunnel.GetFeature`, `SetFeature` and `FeatureInfo`. Reading and enabling the reports work with an MDT
+  SCN-IP100.03 via UDP and TCP. An ABB IPR/S with version 1 gives `ErrFeaturesNotSupported`. Not tested
+  with a device: a reported change, and changing the individual address.
