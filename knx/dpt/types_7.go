@@ -8,6 +8,7 @@ import (
 )
 
 // DPT_7001 represents DPT 7.001 (G) / DPT_Value_2_Ucount.
+// Reference: 03_07_02, 3.8.1, page 35.
 type DPT_7001 uint16
 
 func (d DPT_7001) Pack() []byte {
@@ -27,6 +28,7 @@ func (d DPT_7001) String() string {
 }
 
 // DPT_7002 represents DPT 7.002 (G) / DPT_TimePeriodMsec.
+// Reference: 03_07_02, 3.8.2, page 35.
 type DPT_7002 uint16
 
 func (d DPT_7002) Pack() []byte {
@@ -46,6 +48,7 @@ func (d DPT_7002) String() string {
 }
 
 // DPT_7003 represents DPT 7.003 (G) / DPT_TimePeriod10MSec.
+// Reference: 03_07_02, 3.8.2, page 35.
 // The value is in milliseconds, with a resolution of 10 ms.
 type DPT_7003 float32
 
@@ -73,11 +76,14 @@ func (d DPT_7003) String() string {
 	return fmt.Sprintf("%d ms", uint32(d))
 }
 
+// IsValid is necessary because 65535 steps of 10 ms can be sent. Pack sends other values as the closest
+// limit.
 func (d DPT_7003) IsValid() bool {
 	return d >= 0 && d <= 655350
 }
 
 // DPT_7004 represents DPT 7.004 (G) / DPT_TimePeriod100MSec.
+// Reference: 03_07_02, 3.8.2, page 35.
 // The value is in milliseconds, with a resolution of 100 ms.
 type DPT_7004 float32
 
@@ -105,11 +111,14 @@ func (d DPT_7004) String() string {
 	return fmt.Sprintf("%d ms", uint32(d))
 }
 
+// IsValid is necessary because 65535 steps of 100 ms can be sent. Pack sends other values as the closest
+// limit.
 func (d DPT_7004) IsValid() bool {
 	return d >= 0 && d <= 6553500
 }
 
 // DPT_7005 represents DPT 7.005 (G) / DPT_TimePeriodSec.
+// Reference: 03_07_02, 3.8.2, page 35.
 type DPT_7005 uint16
 
 func (d DPT_7005) Pack() []byte {
@@ -129,6 +138,7 @@ func (d DPT_7005) String() string {
 }
 
 // DPT_7006 represents DPT 7.006 (G) / DPT_TimePeriodMin.
+// Reference: 03_07_02, 3.8.2, page 35.
 type DPT_7006 uint16
 
 func (d DPT_7006) Pack() []byte {
@@ -148,6 +158,7 @@ func (d DPT_7006) String() string {
 }
 
 // DPT_7007 represents DPT 7.007 (G) / DPT_TimePeriodHrs.
+// Reference: 03_07_02, 3.8.2, page 35.
 type DPT_7007 uint16
 
 func (d DPT_7007) Pack() []byte {
@@ -167,6 +178,7 @@ func (d DPT_7007) String() string {
 }
 
 // DPT_7010 represents DPT 7.010 (FB) / DPT_PropDataType.
+// Reference: 03_07_02, 3.8.1, page 35.
 type DPT_7010 uint16
 
 func (d DPT_7010) Pack() []byte {
@@ -186,6 +198,7 @@ func (d DPT_7010) String() string {
 }
 
 // DPT_7011 represents DPT 7.011 (FB SAB) / DPT_Length_mm.
+// Reference: 03_07_02, 3.8.3, page 36.
 type DPT_7011 uint16
 
 func (d DPT_7011) Pack() []byte {
@@ -205,6 +218,7 @@ func (d DPT_7011) String() string {
 }
 
 // DPT_7012 represents DPT 7.012 (FB) / DPT_UElCurrentmA.
+// Reference: 03_07_02, 3.8.3, page 36.
 type DPT_7012 uint16
 
 func (d DPT_7012) Pack() []byte {
@@ -229,6 +243,7 @@ func (d DPT_7012) String() string {
 }
 
 // DPT_7013 represents DPT 7.013 (FB) / DPT_Brightness.
+// Reference: 03_07_02, 3.8.3, page 36.
 type DPT_7013 uint16
 
 func (d DPT_7013) Pack() []byte {
@@ -248,6 +263,7 @@ func (d DPT_7013) String() string {
 }
 
 // DPT_7600 represents DPT 7.600 (FB) / DPT_Absolute_Colour_Temperature.
+// Reference: 03_07_02, 6.2, page 175.
 type DPT_7600 uint16
 
 func (d DPT_7600) Pack() []byte {

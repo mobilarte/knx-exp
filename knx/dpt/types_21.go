@@ -8,6 +8,7 @@ import (
 )
 
 // DPT_21001 represents DPT 21.001 (G) / DPT_StatusGen.
+// Reference: 03_07_02, 3.22.1, page 58.
 type DPT_21001 uint8
 
 func (d DPT_21001) Pack() []byte {
@@ -30,8 +31,8 @@ func (d DPT_21001) Unit() string {
 	return ""
 }
 
+// IsValid is necessary because bits 5 to 7 are reserved.
 func (d DPT_21001) IsValid() bool {
-	// At most 5 bits set.
 	return d <= 0x1F
 }
 
@@ -46,6 +47,7 @@ func (d DPT_21001) String() string {
 }
 
 // DPT_21002 represents DPT 21.002 (System) / DPT_Device_Control.
+// Reference: 03_07_02, 3.22.2, page 59.
 type DPT_21002 uint8
 
 func (d DPT_21002) Pack() []byte {
@@ -68,8 +70,8 @@ func (d DPT_21002) Unit() string {
 	return ""
 }
 
+// IsValid is necessary because bits 3 to 7 are reserved.
 func (d DPT_21002) IsValid() bool {
-	// At most 3 bits set.
 	return d <= 0x7
 }
 

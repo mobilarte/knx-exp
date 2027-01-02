@@ -103,3 +103,29 @@ func TestDPT_28001UnpackRequiresTerminator(t *testing.T) {
 		t.Errorf("Value has been changed to %q", value)
 	}
 }
+
+func TestDPT_28001_InvalidUTF8(t *testing.T) {
+	// A single byte of ISO-8859-1, a cut character, an overlong form and a surrogate.
+	for _, text := range []string{"Z\xfcrich", "a\xe4\xbd", "\xc0\xaf", "\xed\xa0\x80"} {
+		value := DPT_28001("unchanged")
+
+		data := append([]byte{0}, text...)
+		if err := value.Unpack(append(data, 0)); err != ErrInvalidData {
+			t.Errorf("%q: got error %v, want %v", text, err, ErrInvalidData)
+		}
+
+		if value != "unchanged" {
+			t.Errorf("%q: value has been changed to %q", text, value)
+		}
+
+		// The own messages must always be valid.
+		if err := value.Unpack(DPT_28001(text).Pack()); err != nil {
+			t.Errorf("%q: got error %v after packing", text, err)
+		}
+	}
+
+	var dst DPT_28001
+	if err := dst.Unpack(DPT_28001("Z\xfcrich").Pack()); err != nil || dst != "Z rich" {
+		t.Errorf("Got %q (error %v), want %q", dst, err, "Z rich")
+	}
+}

@@ -30,7 +30,8 @@ type DatapointMeta interface {
 	fmt.Stringer
 }
 
-// Validator is implemented by datapoints that do not support every value of their Go type.
+// Validator is implemented by datapoints that do not support every value of their Go type. The others do
+// not need it, as Pack sends all of their values unchanged.
 type Validator interface {
 	// IsValid checks if the value is supported by the datapoint type, so that Pack does not change it
 	// beyond its resolution.
@@ -50,7 +51,8 @@ var (
 	ErrInvalidData = errors.New("application data is noted as invalid")
 	// ErrOutOfRange is returned when the unpacked value is out of range.
 	ErrOutOfRange = errors.New("application data is out of range")
-	// ErrBadReservedBits is returned when reserved bits are populated.
+	// ErrBadReservedBits is returned when reserved bits are populated. All types check this, and Pack
+	// always sends them as 0.
 	// E.g. when bit number 5 of an r4B4 field is populated.
 	ErrBadReservedBits = errors.New("reserved bits in the application data have been populated")
 )

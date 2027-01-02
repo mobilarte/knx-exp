@@ -4,6 +4,7 @@
 package dpt
 
 import (
+	"errors"
 	"fmt"
 	"reflect"
 	"testing"
@@ -32,6 +33,15 @@ func TestDPT_251600(t *testing.T) {
 			fmt.Printf("%+v\n", src)
 			fmt.Printf("%+v\n", dst)
 			t.Errorf("Value [%s] after pack/unpack for DPT_251600 differs. Original value was [%v].", dst, src)
+		}
+	}
+}
+
+func TestDPT_251600_ReservedBits(t *testing.T) {
+	var dst DPT_251600
+	for _, data := range [][]byte{{0, 1, 2, 3, 4, 0, 0x1F}, {0, 1, 2, 3, 4, 1, 0x0F}} {
+		if err := dst.Unpack(data); !errors.Is(err, ErrBadReservedBits) {
+			t.Errorf("% x: got error %v, want %v", data, err, ErrBadReservedBits)
 		}
 	}
 }

@@ -8,6 +8,7 @@ import (
 )
 
 // DPT_6001 represents DPT 6.001 (G) / DPT_Percent_V8.
+// Reference: 03_07_02, 3.6.1, page 34.
 type DPT_6001 int8
 
 func (d DPT_6001) Pack() []byte {
@@ -31,6 +32,7 @@ func (d DPT_6001) String() string {
 }
 
 // DPT_6010 represents DPT 6.010 (G) / DPT_Value_1_Count.
+// Reference: 03_07_02, 3.6.1, page 34.
 type DPT_6010 int8
 
 func (d DPT_6010) Pack() []byte {

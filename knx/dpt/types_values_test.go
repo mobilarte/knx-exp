@@ -52,7 +52,7 @@ func TestVarStringLength(t *testing.T) {
 		}
 	}
 
-	if data := DPT_28001(strings.Repeat("\x80", 300)).Pack(); len(data) > 255 {
+	if data := DPT_28001(strings.Repeat("\x80a", 300)).Pack(); len(data) > 255 {
 		t.Errorf("Got %d bytes for invalid UTF-8", len(data))
 	}
 }

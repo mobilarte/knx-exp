@@ -9,6 +9,7 @@ import (
 )
 
 // DPT_18001 represents DPT 18.001 (G) / DPT_SceneControl.
+// Reference: 03_07_02, 3.19, page 49.
 // Valid values are 0 to 63 (activate) and 128 to 191 (learn). Other values are sent as 63.
 type DPT_18001 uint8
 
@@ -21,13 +22,16 @@ func (d DPT_18001) Pack() []byte {
 }
 
 func (d *DPT_18001) Unpack(data []byte) error {
-	if err := unpackU8(data, d); err != nil {
+	var value uint8
+	if err := unpackU8(data, &value); err != nil {
 		return err
 	}
 
-	if !d.IsValid() {
-		return ErrOutOfRange
+	if value&0x40 != 0 {
+		return ErrBadReservedBits
 	}
+
+	*d = DPT_18001(value)
 
 	return nil
 }
@@ -36,6 +40,7 @@ func (d DPT_18001) Unit() string {
 	return ""
 }
 
+// IsValid is necessary because bit 6 is reserved.
 func (d DPT_18001) IsValid() bool {
 	return d <= 0x3F || (d >= 0x80 && d <= 0xBF)
 }

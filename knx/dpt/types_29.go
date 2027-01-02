@@ -8,6 +8,7 @@ import (
 )
 
 // DPT_29010 represents DPT 29.010 (G) / DPT_ActiveEnergy_V64.
+// Reference: 03_07_02, 3.28.1, page 67.
 type DPT_29010 int64
 
 func (d DPT_29010) Pack() []byte {
@@ -27,6 +28,7 @@ func (d DPT_29010) String() string {
 }
 
 // DPT_29011 represents DPT 29.011 (G) / DPT_ApparentEnergy_V64.
+// Reference: 03_07_02, 3.28.1, page 67.
 type DPT_29011 int64
 
 func (d DPT_29011) Pack() []byte {
@@ -46,6 +48,7 @@ func (d DPT_29011) String() string {
 }
 
 // DPT_29012 represents DPT 29.012 (G) / DPT_ReactiveEnergy_V64.
+// Reference: 03_07_02, 3.28.1, page 67.
 type DPT_29012 int64
 
 func (d DPT_29012) Pack() []byte {

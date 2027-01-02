@@ -8,6 +8,7 @@ import (
 )
 
 // DPT_13001 represents DPT 13.001 (G) / DPT_Value_4_Count.
+// Reference: 03_07_02, 3.14.1, page 43.
 type DPT_13001 int32
 
 func (d DPT_13001) Pack() []byte {
@@ -27,6 +28,7 @@ func (d DPT_13001) String() string {
 }
 
 // DPT_13002 represents DPT 13.002 (G) / DPT_FlowRate_m3/h.
+// Reference: 03_07_02, 3.14.1, page 43.
 type DPT_13002 int32
 
 func (d DPT_13002) Pack() []byte {
@@ -46,6 +48,7 @@ func (d DPT_13002) String() string {
 }
 
 // DPT_13010 represents DPT 13.010 (G) / DPT_ActiveEnergy.
+// Reference: 03_07_02, 3.14.2, page 43.
 type DPT_13010 int32
 
 func (d DPT_13010) Pack() []byte {
@@ -65,6 +68,7 @@ func (d DPT_13010) String() string {
 }
 
 // DPT_13011 represents DPT 13.011 (G) / DPT_ApparentEnergy.
+// Reference: 03_07_02, 3.14.2, page 43.
 type DPT_13011 int32
 
 func (d DPT_13011) Pack() []byte {
@@ -84,6 +88,7 @@ func (d DPT_13011) String() string {
 }
 
 // DPT_13012 represents DPT 13.012 (G) / DPT_ReactiveEnergy.
+// Reference: 03_07_02, 3.14.2, page 43.
 type DPT_13012 int32
 
 func (d DPT_13012) Pack() []byte {
@@ -103,6 +108,7 @@ func (d DPT_13012) String() string {
 }
 
 // DPT_13013 represents DPT 13.013 (G) / DPT_ActiveEnergy_kWh.
+// Reference: 03_07_02, 3.14.2, page 43.
 type DPT_13013 int32
 
 func (d DPT_13013) Pack() []byte {
@@ -122,6 +128,7 @@ func (d DPT_13013) String() string {
 }
 
 // DPT_13014 represents DPT 13.014 (G) / DPT_ApparentEnergy_kVAh.
+// Reference: 03_07_02, 3.14.2, page 43.
 type DPT_13014 int32
 
 func (d DPT_13014) Pack() []byte {
@@ -141,6 +148,7 @@ func (d DPT_13014) String() string {
 }
 
 // DPT_13015 represents DPT 13.015 (G) / DPT_ReactiveEnergy_kVARh.
+// Reference: 03_07_02, 3.14.2, page 43.
 type DPT_13015 int32
 
 func (d DPT_13015) Pack() []byte {
@@ -160,6 +168,7 @@ func (d DPT_13015) String() string {
 }
 
 // DPT_13016 represents DPT 13.016 (G) / DPT_ActiveEnergy_MWh.
+// Reference: 03_07_02, 3.14.2, page 43.
 type DPT_13016 int32
 
 func (d DPT_13016) Pack() []byte {
@@ -179,6 +188,7 @@ func (d DPT_13016) String() string {
 }
 
 // DPT_13100 represents DPT 13.100 (G) / DPT_LongDeltaTimeSec.
+// Reference: 03_07_02, 3.14.3, page 44.
 type DPT_13100 int32
 
 func (d DPT_13100) Pack() []byte {
@@ -198,6 +208,7 @@ func (d DPT_13100) String() string {
 }
 
 // DPT_131200 represents DPT 13.1200 / DPT_DeltaVolumeLiquid_Litre.
+// Reference: 03_07_02, 9.3, page 212.
 type DPT_131200 int32
 
 func (d DPT_131200) Pack() []byte {
@@ -217,6 +228,7 @@ func (d DPT_131200) String() string {
 }
 
 // DPT_131201 represents DPT 13.1201 / DPT_DeltaVolume_m3.
+// Reference: 03_07_02, 9.3, page 212.
 type DPT_131201 int32
 
 func (d DPT_131201) Pack() []byte {

@@ -5,7 +5,8 @@ import (
 )
 
 // DPT_232600 represents DPT 232.600 (G) / DPT_Colour_RGB.
-// Colour RGB - RGB value 3x(0..100%) / U8 U8 U8
+// Reference: 03_07_02, 6.6.1, page 182.
+// Format U8U8U8. The values are 0 to 255, the standard does not define them as a percentage.
 type DPT_232600 struct {
 	Red   uint8
 	Green uint8

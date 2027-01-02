@@ -8,6 +8,7 @@ import (
 )
 
 // DPT_17001 represents DPT 17.001 (G) / DPT_SceneNumber.
+// Reference: 03_07_02, 3.18, page 48.
 // Valid values are 0 to 63. Higher values are sent as 63.
 type DPT_17001 uint8
 
@@ -26,11 +27,11 @@ func (d *DPT_17001) Unpack(data []byte) error {
 		return err
 	}
 
-	*d = DPT_17001(value)
-
-	if !d.IsValid() {
-		return ErrOutOfRange
+	if value&0xC0 != 0 {
+		return ErrBadReservedBits
 	}
+
+	*d = DPT_17001(value)
 
 	return nil
 }
@@ -39,6 +40,7 @@ func (d DPT_17001) Unit() string {
 	return ""
 }
 
+// IsValid is necessary because the scene number has 6 bits.
 func (d DPT_17001) IsValid() bool {
 	return d <= 0x3F
 }

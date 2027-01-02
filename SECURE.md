@@ -194,8 +194,7 @@ Problem with the device: later on 2027-01-01, the MDT sent the `TUNNELLING_REQUE
 without encryption, although the session and the connect response were encrypted and plain tunnels were refused. We
 discard such frames, so nothing was received through a tunnel. The code that had worked before (step 3) showed the
 same. Neither a restart of the device nor the previous setting of its filter helped. After downloading both
-applications of the device again, all 4 tunnels were encrypted and worked. The cause is not known, see section 10 of
-[TODO.md](TODO.md).
+applications of the device again, all 4 tunnels were encrypted and worked. The cause is not known.
 
 ## Difficulties
 

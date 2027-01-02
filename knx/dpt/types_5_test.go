@@ -4,6 +4,7 @@
 package dpt
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"testing"
@@ -24,7 +25,6 @@ func TestDPT_5(t *testing.T) {
 		{new(DPT_5003), 0, "0°", 360, "360°"},
 		{new(DPT_5004), 0, "0 %", 255, "255 %"},
 		{new(DPT_5005), 0, "0", 255, "255"},
-		{new(DPT_5006), 0, "0", 255, "Reserved"},
 		{new(DPT_5010), 0, "0 counter pulses", 255, "255 counter pulses"},
 		{new(DPT_5100), 0, "0 fan stage", 255, "255 fan stage"},
 	}
@@ -82,6 +82,27 @@ func TestDPT_5(t *testing.T) {
 
 	if dst.String() != "320°" {
 		t.Errorf("Unpacked value is [%v]. Should be [320°].", dst)
+	}
+}
+
+// The value 255 is reserved and must be ignored on reception.
+func TestDPT_5006(t *testing.T) {
+	dst := DPT_5006(7)
+
+	if err := dst.Unpack([]byte{0, 255}); !errors.Is(err, ErrInvalidData) {
+		t.Errorf("Got error %v, want %v", err, ErrInvalidData)
+	}
+
+	if dst != 7 {
+		t.Errorf("The value has been changed to %v", dst)
+	}
+
+	if err := dst.Unpack([]byte{0, 254}); err != nil || dst != 254 {
+		t.Errorf("Got %v (error %v), want 254", dst, err)
+	}
+
+	if got := DPT_5006(255).String(); got != "Reserved" {
+		t.Errorf("Got %q, want \"Reserved\"", got)
 	}
 }
 

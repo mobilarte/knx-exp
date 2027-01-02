@@ -9,6 +9,7 @@ import (
 )
 
 // DPT_10001 represents DPT 10.001 (G) / DPT_TimeOfDay.
+// Reference: 03_07_02, 3.11, page 41.
 // Weekday is NOT a golang Weekday, but a KNX Day [0,...,7].
 // It may be 0, indicating "no day" was provided.
 // An invalid time is sent as 00:00:00 without a day.
@@ -35,6 +36,10 @@ func (d *DPT_10001) Unpack(data []byte) error {
 		return ErrInvalidLength
 	}
 
+	if data[2]&0xC0 != 0 || data[3]&0xC0 != 0 {
+		return ErrBadReservedBits
+	}
+
 	d.Weekday = uint8(data[1] >> 5)
 	d.Hour = uint8(data[1] & 0x1F)
 	d.Minutes = uint8(data[2] & 0x3F)
@@ -51,6 +56,8 @@ func (d DPT_10001) Unit() string {
 	return ""
 }
 
+// IsValid is necessary because Pack sends other values as 00:00:00, which a receiver cannot distinguish
+// from midnight.
 func (d DPT_10001) IsValid() bool {
 	return (d.Weekday <= 7 && d.Hour <= 23 && d.Minutes <= 59 && d.Seconds <= 59)
 }

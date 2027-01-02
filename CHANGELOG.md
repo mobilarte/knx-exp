@@ -1,7 +1,35 @@
 # Changelog
 
-Notable changes to `knx-exp`, newest first. Versions follow the Git tags. Open
-issues are listed in [TODO.md](TODO.md).
+Notable changes to `knx-exp`, newest first. Versions follow the Git tags.
+
+## Unreleased
+
+### Check before upgrading
+
+`Unpack` no longer turns invalid data into values that look valid:
+
+- **DPT 11.001:** a date with only zeros returns `ErrOutOfRange`. Before, it was read as 1990-01-01. `Pack` sends
+  zeros for an invalid date, so 31 February also arrived as 1990-01-01.
+- **DPT 5.006:** the value 255 returns `ErrInvalidData`. It is reserved, and the specification says to ignore it.
+- **DPT 16.000:** characters that are not ASCII are read as a space, as in `Pack`. Before, the highest bit was cleared,
+  so `Zürich` sent as ISO-8859-1 was read as `Z|rich`, and the byte 80h ended the text.
+- **DPT 28.001:** text that is not valid UTF-8 returns `ErrInvalidData`. Before, it was returned unchanged. `Pack`
+  replaces invalid bytes with a space.
+- **Reserved bits are rejected by all types** with `ErrBadReservedBits`. Before, DPT 1.xxx, 3.xxx, 10.001, 11.001,
+  19.001 and the fifth byte of 251.600 ignored them. A device that sets them by mistake now causes an error. If this
+  happens with a correct device, check first whether the type is the right one.
+
+### Added
+
+- `IsValid` for DPT 5.001, 5.003 and 9.xxx. `Pack` cannot return an error and sends the closest limit for values out of
+  range, so use `IsValid` to check them before. The other types without `IsValid` can send every value.
+- The comment of each datapoint type has a reference to the KNX Standard or the master data. The package comment of
+  `knx/dpt` explains when `IsValid` is false and what `Unpack` rejects.
+
+### Fixed
+
+- DPT 17.001, 18.001, 242.600 and 251.600 return `ErrBadReservedBits` if reserved bits are set. Before, they
+  returned `ErrOutOfRange`, `ErrInvalidData` or `ErrInvalidLength`.
 
 ## v1.2.1 (2027-01-02)
 

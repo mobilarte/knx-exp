@@ -10,9 +10,10 @@ import (
 )
 
 // DPT_16000 represents DPT 16.000 (G) / DPT_String_ASCII.
+// Reference: 03_07_02, 3.17, page 48.
 // The string should be ASCII and contain at most 14 chars.
 // A string longer than 14 chars will be silently truncated.
-// Non-ASCII chars will be replaced with a space = 0x20.
+// Non-ASCII chars will be replaced with a space = 0x20, when sending and when receiving.
 type DPT_16000 string
 
 func (d DPT_16000) Pack() []byte {
@@ -39,7 +40,11 @@ func (d *DPT_16000) Unpack(data []byte) error {
 	var buf = []rune{}
 
 	for i := 1; i < len(data) && data[i] != 0x00; i++ {
-		buf = append(buf, rune(data[i]&unicode.MaxASCII))
+		if data[i] > unicode.MaxASCII {
+			buf = append(buf, 0x20)
+		} else {
+			buf = append(buf, rune(data[i]))
+		}
 	}
 
 	*d = DPT_16000(buf)
@@ -51,6 +56,8 @@ func (d DPT_16000) Unit() string {
 	return ""
 }
 
+// IsValid is necessary because Pack replaces characters that are not ASCII, and cuts the text after 14
+// characters.
 func (d DPT_16000) IsValid() bool {
 	for _, c := range d {
 		if c > unicode.MaxASCII {
@@ -66,6 +73,7 @@ func (d DPT_16000) String() string {
 }
 
 // DPT_16001 represents DPT 16.001 (G) / DPT_String_8859_1.
+// Reference: 03_07_02, 3.17, page 48.
 // The string must be ISO-8859-1 and contain at most 14 chars.
 // A string longer than 14 chars will be silently truncated.
 // Non-ISO-8859-1 chars will be replaced with a space = 0x20.
@@ -107,6 +115,8 @@ func (d DPT_16001) Unit() string {
 	return ""
 }
 
+// IsValid is necessary because Pack replaces characters that are not ISO-8859-1, and cuts the text after 14
+// characters.
 func (d DPT_16001) IsValid() bool {
 	for _, c := range d {
 		if c > unicode.MaxLatin1 {

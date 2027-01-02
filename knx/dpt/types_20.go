@@ -1,6 +1,11 @@
 package dpt
 
+// Unpack of the types 20.xxx accepts reserved values on purpose, so that values which are added in a
+// later version of the specification are not lost. IsValid returns false for them.
+
 // DPT_20002 represents DPT 20.002 (G) / DPT_BuildingMode.
+// Reference: 03_07_02, 3.21, page 53.
+// Unpack accepts reserved values, use IsValid to detect them.
 type DPT_20002 uint8
 
 // Building Mode
@@ -23,6 +28,7 @@ func (d DPT_20002) Unit() string {
 	return ""
 }
 
+// IsValid is false for reserved values: 3 to 255 are reserved.
 func (d DPT_20002) IsValid() bool {
 	return d <= BuildingMode_BuildingProtection
 }
@@ -41,6 +47,8 @@ func (d DPT_20002) String() string {
 }
 
 // DPT_20003 represents DPT 20.003 (G) / DPT_OccMode.
+// Reference: 03_07_02, 3.21, page 53.
+// Unpack accepts reserved values, use IsValid to detect them.
 type DPT_20003 uint8
 
 // Occupancy Mode
@@ -63,6 +71,7 @@ func (d DPT_20003) Unit() string {
 	return ""
 }
 
+// IsValid is false for reserved values: 3 to 255 are reserved.
 func (d DPT_20003) IsValid() bool {
 	return d <= OccMode_not_occupied
 }
@@ -81,6 +90,8 @@ func (d DPT_20003) String() string {
 }
 
 // DPT_20014 represents DPT 20.014 (G) / DPT_Beaufort_Wind_Force_Scale.
+// Reference: 03_07_02, 3.21, page 56.
+// Unpack accepts reserved values, use IsValid to detect them.
 type DPT_20014 uint8
 
 // Wind Force Scale
@@ -113,6 +124,7 @@ func (d DPT_20014) Unit() string {
 	return ""
 }
 
+// IsValid is false for reserved values: 13 to 255 are reserved.
 func (d DPT_20014) IsValid() bool {
 	return d <= WindForceScale_Hurricane
 }
@@ -151,6 +163,8 @@ func (d DPT_20014) String() string {
 }
 
 // DPT_20102 represents DPT 20.102 (HVAC) / DPT_HVACMode.
+// Reference: 03_07_02, 4.3, page 115.
+// Unpack accepts reserved values, use IsValid to detect them.
 type DPT_20102 uint8
 
 // HVACMode_.. defines the possible states.
@@ -175,6 +189,7 @@ func (d DPT_20102) Unit() string {
 	return ""
 }
 
+// IsValid is false for reserved values: 5 to 255 are reserved.
 func (d DPT_20102) IsValid() bool {
 	return d <= HVACMode_BuildingProtection
 }
@@ -197,6 +212,8 @@ func (d DPT_20102) String() string {
 }
 
 // DPT_20105 represents DPT 20.105 (HVAC) / DPT_HVACContrMode.
+// Reference: 03_07_02, 4.3, page 116.
+// Unpack accepts reserved values, use IsValid to detect them.
 type DPT_20105 uint8
 
 // HVACContrMode_... defines the possible states.
@@ -239,6 +256,7 @@ func (d DPT_20105) Unit() string {
 	return ""
 }
 
+// IsValid is false for reserved values: 18, 19 and 21 to 255 are reserved.
 func (d DPT_20105) IsValid() bool {
 	return d <= HVACContrMode_NoDem && uint8(d) != 18 && uint8(d) != 19
 }

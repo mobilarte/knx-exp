@@ -13,6 +13,7 @@ import (
 const maxVarStringLength = 253
 
 // DPT_24001 represents DPT 24.001 (G) / DPT_VarString_8859_1.
+// Reference: 03_07_02, 3.24, page 60.
 // Non-ISO-8859-1 chars will be replaced with a space = 0x20.
 // A string longer than 253 chars will be silently truncated.
 type DPT_24001 string
@@ -61,6 +62,8 @@ func (d DPT_24001) Unit() string {
 	return ""
 }
 
+// IsValid is necessary because Pack replaces characters that are not ISO-8859-1, and cuts the text if it
+// does not fit into a frame.
 func (d DPT_24001) IsValid() bool {
 	for _, c := range d {
 		if c > unicode.MaxLatin1 {

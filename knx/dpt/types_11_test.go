@@ -5,6 +5,7 @@
 package dpt
 
 import (
+	"errors"
 	"testing"
 	"time"
 )
@@ -31,7 +32,7 @@ func TestDPT_11001(t *testing.T) {
 	src.Day = 1
 
 	for y := 1989; y <= 2090; y++ {
-		// year < 1990 or > 2089 will result in date being 1990-01-01
+		// Dates with year < 1990 or > 2089 are not valid.
 		src.Year = uint16(y)
 		for m := 1; m <= 12; m++ {
 			src.Month = uint8(m)
@@ -48,6 +49,16 @@ func TestDPT_11001(t *testing.T) {
 					}
 				}
 			}
+		}
+	}
+}
+
+// An invalid date must not arrive as a valid one.
+func TestDPT_11001_Invalid(t *testing.T) {
+	for _, src := range []DPT_11001{{}, {2020, 2, 31}, {1989, 12, 31}, {2090, 1, 1}} {
+		var dst DPT_11001
+		if err := dst.Unpack(src.Pack()); !errors.Is(err, ErrOutOfRange) {
+			t.Errorf("%v: got %v (error %v), want error %v", src, dst, err, ErrOutOfRange)
 		}
 	}
 }

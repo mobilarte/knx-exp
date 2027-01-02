@@ -166,3 +166,15 @@ func TestDPT_16001(t *testing.T) {
 		}
 	}
 }
+
+// Some devices send ISO-8859-1 although the type only allows ASCII.
+func TestDPT_16000_Unpack_NonASCII(t *testing.T) {
+	var dst DPT_16000
+	if err := dst.Unpack(DPT_16001("Z\u00fcrich\u0080!").Pack()); err != nil {
+		t.Fatal(err)
+	}
+
+	if dst != "Z rich !" || !dst.IsValid() {
+		t.Errorf("Got %q, want %q", dst, "Z rich !")
+	}
+}

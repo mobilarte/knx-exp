@@ -10,8 +10,9 @@ import (
 )
 
 // DPT_11001 represents DPT 11.001 (G) / DPT_Date.
+// Reference: 03_07_02, 3.12, page 41.
 // Valid years are limited to 1990 - 2089 for the Year field.
-// An invalid date is sent as zeros, which Unpack accepts as 1990-01-01.
+// An invalid date is sent as zeros, which Unpack rejects with ErrOutOfRange.
 type DPT_11001 struct {
 	Year  uint16
 	Month uint8
@@ -42,18 +43,16 @@ func (d *DPT_11001) Unpack(data []byte) error {
 		return ErrInvalidLength
 	}
 
+	if data[1]&0xE0 != 0 || data[2]&0xF0 != 0 || data[3]&0x80 != 0 {
+		return ErrBadReservedBits
+	}
+
 	d.Day = uint8(data[1] & 0x1F)
 	d.Month = uint8(data[2] & 0xF)
 	d.Year = uint16(data[3] & 0x7F)
 
 	if d.Year > 99 {
 		return ErrOutOfRange
-	}
-
-	if d.Year == 0 && d.Month == 0 && d.Day == 0 {
-		d.Year = 90
-		d.Month = 1
-		d.Day = 1
 	}
 
 	if d.Year >= 90 {
@@ -73,6 +72,8 @@ func (d DPT_11001) Unit() string {
 	return ""
 }
 
+// IsValid checks the calendar including leap years, because Pack sends other dates as zeros. The year has
+// two digits only, 90 to 99 are 1990 to 1999, and 0 to 89 are 2000 to 2089.
 func (d DPT_11001) IsValid() bool {
 	tm := time.Date(int(d.Year), time.Month(d.Month), int(d.Day), 0, 0, 0, 0, time.UTC)
 	if tm.Year() < 1990 || tm.Year() > 2089 {

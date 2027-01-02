@@ -10,6 +10,9 @@ helpers/
 # Private: KNX specifications are copyrighted and must not be published
 docs/
 
+# Review notes and open points, kept locally
+/review/
+
 # Superseded changelog, kept locally
 CHANGELOG_old.md
 

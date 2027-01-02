@@ -3,10 +3,8 @@
 
 package dpt
 
-// 03_07_02 Datapoint Types v01.08.02 AS.pdf
-// 03_07_02 Datapoint Types v02.02.01 AS.pdf
-
 // DPT_1001 represents DPT 1.001 (G) / DPT_Switch.
+// Reference: 03_07_02, 3.1, page 26.
 type DPT_1001 bool
 
 func (d DPT_1001) Pack() []byte {
@@ -30,6 +28,7 @@ func (d DPT_1001) String() string {
 }
 
 // DPT_1002 represents DPT 1.002 (G) / DPT_Bool.
+// Reference: 03_07_02, 3.1, page 26.
 type DPT_1002 bool
 
 func (d DPT_1002) Pack() []byte {
@@ -53,6 +52,7 @@ func (d DPT_1002) String() string {
 }
 
 // DPT_1003 represents DPT 1.003 (G) / DPT_Enable.
+// Reference: 03_07_02, 3.1, page 26.
 type DPT_1003 bool
 
 func (d DPT_1003) Pack() []byte {
@@ -76,6 +76,7 @@ func (d DPT_1003) String() string {
 }
 
 // DPT_1004 represents DPT 1.004 (FB) / DPT_Ramp.
+// Reference: 03_07_02, 3.1, page 26.
 type DPT_1004 bool
 
 func (d DPT_1004) Pack() []byte {
@@ -99,6 +100,7 @@ func (d DPT_1004) String() string {
 }
 
 // DPT_1005 represents DPT 1.005 (FB) / DPT_Alarm.
+// Reference: 03_07_02, 3.1, page 26.
 type DPT_1005 bool
 
 func (d DPT_1005) Pack() []byte {
@@ -122,6 +124,7 @@ func (d DPT_1005) String() string {
 }
 
 // DPT_1006 represents DPT 1.006 (FB) / DPT_BinaryValue.
+// Reference: 03_07_02, 3.1, page 26.
 type DPT_1006 bool
 
 func (d DPT_1006) Pack() []byte {
@@ -145,6 +148,7 @@ func (d DPT_1006) String() string {
 }
 
 // DPT_1007 represents DPT 1.007 (FB) / DPT_Step.
+// Reference: 03_07_02, 3.1, page 26.
 type DPT_1007 bool
 
 func (d DPT_1007) Pack() []byte {
@@ -168,6 +172,7 @@ func (d DPT_1007) String() string {
 }
 
 // DPT_1008 represents DPT 1.008 (G) / DPT_UpDown.
+// Reference: 03_07_02, 3.1, page 26.
 type DPT_1008 bool
 
 func (d DPT_1008) Pack() []byte {
@@ -191,6 +196,7 @@ func (d DPT_1008) String() string {
 }
 
 // DPT_1009 represents DPT 1.009 (G) / DPT_OpenClose.
+// Reference: 03_07_02, 3.1, page 26.
 type DPT_1009 bool
 
 func (d DPT_1009) Pack() []byte {
@@ -214,6 +220,7 @@ func (d DPT_1009) String() string {
 }
 
 // DPT_1010 represents DPT 1.010 (G) / DPT_Start.
+// Reference: 03_07_02, 3.1, page 26.
 type DPT_1010 bool
 
 func (d DPT_1010) Pack() []byte {
@@ -237,6 +244,7 @@ func (d DPT_1010) String() string {
 }
 
 // DPT_1011 represents DPT 1.011 (FB) / DPT_State.
+// Reference: 03_07_02, 3.1, page 26.
 type DPT_1011 bool
 
 func (d DPT_1011) Pack() []byte {
@@ -260,6 +268,7 @@ func (d DPT_1011) String() string {
 }
 
 // DPT_1012 represents DPT 1.012 (FB) / DPT_Invert.
+// Reference: 03_07_02, 3.1, page 26.
 type DPT_1012 bool
 
 func (d DPT_1012) Pack() []byte {
@@ -283,6 +292,7 @@ func (d DPT_1012) String() string {
 }
 
 // DPT_1013 represents DPT 1.013 (FB) / DPT_DimSendStyle.
+// Reference: 03_07_02, 3.1, page 26.
 type DPT_1013 bool
 
 func (d DPT_1013) Pack() []byte {
@@ -306,6 +316,7 @@ func (d DPT_1013) String() string {
 }
 
 // DPT_1014 represents DPT 1.014 (FB) / DPT_InputSource.
+// Reference: 03_07_02, 3.1, page 26.
 type DPT_1014 bool
 
 func (d DPT_1014) Pack() []byte {
@@ -329,6 +340,7 @@ func (d DPT_1014) String() string {
 }
 
 // DPT_1015 represents DPT 1.015 (G) / DPT_Reset.
+// Reference: 03_07_02, 3.1, page 26.
 type DPT_1015 bool
 
 func (d DPT_1015) Pack() []byte {
@@ -352,6 +364,7 @@ func (d DPT_1015) String() string {
 }
 
 // DPT_1016 represents DPT 1.016 (G) / DPT_Ack.
+// Reference: 03_07_02, 3.1, page 27.
 type DPT_1016 bool
 
 func (d DPT_1016) Pack() []byte {
@@ -375,6 +388,7 @@ func (d DPT_1016) String() string {
 }
 
 // DPT_1017 represents DPT 1.017 (G) / DPT_Trigger.
+// Reference: 03_07_02, 3.1, page 27.
 type DPT_1017 bool
 
 func (d DPT_1017) Pack() []byte {
@@ -398,6 +412,7 @@ func (d DPT_1017) String() string {
 }
 
 // DPT_1018 represents DPT 1.018 (G) / DPT_Occupancy.
+// Reference: 03_07_02, 3.1, page 27.
 type DPT_1018 bool
 
 func (d DPT_1018) Pack() []byte {
@@ -421,6 +436,7 @@ func (d DPT_1018) String() string {
 }
 
 // DPT_1019 represents DPT 1.019 (G) / DPT_Window_Door.
+// Reference: 03_07_02, 3.1, page 27.
 type DPT_1019 bool
 
 func (d DPT_1019) Pack() []byte {
@@ -444,6 +460,7 @@ func (d DPT_1019) String() string {
 }
 
 // DPT_1021 represents DPT 1.021 (FB) / DPT_LogicalFunction.
+// Reference: 03_07_02, 3.1, page 27.
 type DPT_1021 bool
 
 func (d DPT_1021) Pack() []byte {
@@ -467,6 +484,7 @@ func (d DPT_1021) String() string {
 }
 
 // DPT_1022 represents DPT 1.022 (FB) / DPT_Scene_AB.
+// Reference: 03_07_02, 3.1, page 27.
 type DPT_1022 bool
 
 func (d DPT_1022) Pack() []byte {
@@ -490,6 +508,7 @@ func (d DPT_1022) String() string {
 }
 
 // DPT_1023 represents DPT 1.023 (FB) / DPT_ShutterBlinds_Mode.
+// Reference: 03_07_02, 3.1, page 27.
 type DPT_1023 bool
 
 func (d DPT_1023) Pack() []byte {
@@ -513,6 +532,7 @@ func (d DPT_1023) String() string {
 }
 
 // DPT_1024 represents DPT 1.024 (G) / DPT_DayNight.
+// Reference: 03_07_02, 3.1, page 27.
 type DPT_1024 bool
 
 func (d DPT_1024) Pack() []byte {
@@ -536,6 +556,7 @@ func (d DPT_1024) String() string {
 }
 
 // DPT_1100 represents DPT 1.100 (FB) / DPT_Heat/Cool.
+// Reference: 03_07_02, 4.2, page 114.
 type DPT_1100 bool
 
 func (d DPT_1100) Pack() []byte {
@@ -559,6 +580,7 @@ func (d DPT_1100) String() string {
 }
 
 // DPT_11200 represents DPT 1.1200 (Metering) / DPT_ConsumerProducer.
+// Reference: 03_07_02, 9.1, page 211.
 // False is a consumer, true is a producer.
 type DPT_11200 bool
 
@@ -583,6 +605,7 @@ func (d DPT_11200) String() string {
 }
 
 // DPT_11201 represents DPT 1.1201 (Metering) / DPT_EnergyDirection.
+// Reference: 03_07_02, 9.1, page 211.
 // False is positive, true is negative.
 type DPT_11201 bool
 

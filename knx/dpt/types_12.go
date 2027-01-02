@@ -9,6 +9,7 @@ import (
 )
 
 // DPT_12001 represents DPT 12.001 (G) / DPT_Value_4_Ucount.
+// Reference: 03_07_02, 3.13.1, page 42.
 type DPT_12001 uint32
 
 func (d DPT_12001) Pack() []byte {
@@ -28,6 +29,7 @@ func (d DPT_12001) String() string {
 }
 
 // DPT_12100 represents DPT 12.100 / DPT_LongTimePeriod_Sec.
+// Reference: 03_07_02, 3.13.2, page 42.
 type DPT_12100 uint32
 
 func (d DPT_12100) Pack() []byte {
@@ -47,6 +49,7 @@ func (d DPT_12100) String() string {
 }
 
 // DPT_12101 represents DPT 12.101 / DPT_LongTimePeriod_Min.
+// Reference: 03_07_02, 3.13.2, page 42.
 type DPT_12101 uint32
 
 func (d DPT_12101) Pack() []byte {
@@ -66,6 +69,7 @@ func (d DPT_12101) String() string {
 }
 
 // DPT_12102 represents DPT 12.102 / DPT_LongTimePeriod_Hrs.
+// Reference: 03_07_02, 3.13.2, page 42.
 type DPT_12102 uint32
 
 func (d DPT_12102) Pack() []byte {
@@ -85,6 +89,7 @@ func (d DPT_12102) String() string {
 }
 
 // DPT_121200 represents DPT 12.1200 / DPT_VolumeLiquid_Litre.
+// Reference: 03_07_02, 9.2, page 211.
 type DPT_121200 uint32
 
 func (d DPT_121200) Pack() []byte {
@@ -104,6 +109,7 @@ func (d DPT_121200) String() string {
 }
 
 // DPT_121201 represents DPT 12.1201 / DPT_Volume_m3.
+// Reference: 03_07_02, 9.2, page 211.
 type DPT_121201 uint32
 
 func (d DPT_121201) Pack() []byte {

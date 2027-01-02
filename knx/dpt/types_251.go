@@ -5,7 +5,8 @@ import (
 )
 
 // DPT_251600 represents DPT 251.600 (FB) / DPT_Colour_RGBW.
-// Colour RGBW - RGBW value 4x(0..100%) / U8 U8 U8 U8 r8 r4B4
+// Reference: 03_07_02, 6.18, page 194.
+// Format U8U8U8U8r8r4B4. The colours are the encoded values, 0 to 255 for 0 to 100 %, like DPT 5.001.
 type DPT_251600 struct {
 	Red        uint8
 	Green      uint8
@@ -28,11 +29,15 @@ func (d *DPT_251600) Unpack(data []byte) error {
 		return ErrInvalidLength
 	}
 
+	if data[5] != 0 {
+		return ErrBadReservedBits
+	}
+
 	var redValid, greenValid, blueValid, whiteValid bool
 
 	err := unpackB4(data[6], &redValid, &greenValid, &blueValid, &whiteValid)
 	if err != nil {
-		return ErrInvalidLength
+		return err
 	}
 
 	*d = DPT_251600{

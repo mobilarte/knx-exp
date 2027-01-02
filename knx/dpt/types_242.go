@@ -5,8 +5,9 @@ import (
 )
 
 // DPT_242600 represents DPT 242.600 (FB) / DPT_Colour_xyY.
-// Colour xyY - x: 0-1 (= 0 - 65535) y: 0-1 (= 0 - 65535)
-// U16 U16 U8 r6B2
+// Reference: 03_07_02, 6.9, page 184.
+// Format U16U16U8r6B2. The fields are the encoded values: X and Y are 0 to 65535 for the coordinates 0
+// to 1, and YBrightness is 0 to 255 for 0 to 100 %, like DPT 5.001.
 type DPT_242600 struct {
 	X               uint16
 	Y               uint16
@@ -33,7 +34,7 @@ func (d *DPT_242600) Unpack(data []byte) error {
 
 	err := unpackB2([]byte{data[6]}, &colorValid, &brightnessValid)
 	if err != nil {
-		return ErrInvalidData
+		return err
 	}
 
 	var x, y uint16

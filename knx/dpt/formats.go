@@ -22,7 +22,12 @@ func unpackB1[T ~bool](data []byte, b *T) error {
 		return ErrInvalidLength
 	}
 
-	*b = data[0]&0x1 == 0x1
+	// The bits before the value shall be 0, see 03_07_02, 1.3.1, page 14.
+	if data[0] > 0x1 {
+		return ErrBadReservedBits
+	}
+
+	*b = data[0] == 0x1
 
 	return nil
 }
@@ -38,6 +43,10 @@ func packB1U3(c bool, v uint8) []byte {
 func unpackB1U3(data []byte, c *bool, v *uint8) error {
 	if len(data) != 1 {
 		return ErrInvalidLength
+	}
+
+	if data[0] > 0xF {
+		return ErrBadReservedBits
 	}
 
 	*c = data[0]&0x8 == 0x8
@@ -287,6 +296,15 @@ func packF16[T ~float64](f T) []byte {
 	m := uint16(int16(mantissa))
 
 	return []byte{0, uint8(m>>8)&0x80 | uint8(exp)<<3 | uint8(m>>8)&0x7, uint8(m)}
+}
+
+// isValidF16 checks if the value is at least lowest, and at most the upper limit of all types 9.xxx. It is
+// necessary because Pack sends values outside of this range as the closest limit, and NaN as invalid data.
+//
+// For DPT 9.029 and 9.030, 03_07_02 gives 670760 as the upper limit. This cannot be sent: it would be
+// 7FFFh, which denotes invalid data for all types 9.xxx. The KNX master data has the limit used here.
+func isValidF16[T ~float64](f T, lowest float64) bool {
+	return float64(f) >= lowest && float64(f) <= 670433.28
 }
 
 func unpackF16[T ~float64](data []byte, f *T) error {

@@ -9,6 +9,7 @@ import (
 )
 
 // DPT_19001 represents DPT 19.001 (G) / DPT_DateTime.
+// Reference: 03_07_02, 3.20, page 50.
 // Pack derives the day of week, the working day and the summer time from Date, unless they are set
 // otherwise. Unpack returns Date in UTC. The parts that are marked as not valid by NY, ND or NT are
 // replaced by those of 0000-01-01 00:00:00.
@@ -125,6 +126,11 @@ func (d *DPT_19001) Unpack(data []byte) error {
 		return ErrInvalidLength
 	}
 
+	// The notes of the specification explicitly demand this check for the last byte.
+	if data[2]&0xF0 != 0 || data[3]&0xE0 != 0 || data[5]&0xC0 != 0 || data[6]&0xC0 != 0 || data[8]&0x3F != 0 {
+		return ErrBadReservedBits
+	}
+
 	value := DPT_19001{
 		F:    data[7]&0x80 != 0,
 		WD:   data[7]&0x40 != 0,
@@ -192,7 +198,8 @@ func (d DPT_19001) Unit() string {
 	return ""
 }
 
-// IsValid checks the year and the day of week. The former must be from 1900 to 2155.
+// IsValid checks the year and the day of week, because Pack cannot send others: the year is stored in 8
+// bits with an offset of 1900, and the day of week is 1 to 7, or 0 for any day.
 func (d DPT_19001) IsValid() bool {
 	year := d.Date.Year()
 
