@@ -65,13 +65,24 @@ func TestDescribeTunnel(t *testing.T) {
 		t.Errorf("Got %v and error %v, want error %v", res, err, ErrResponseTimeout)
 	}
 
+	// It only responds if the request does not contain our address, as it may be wrong behind NAT.
 	go func() {
 		buffer := make([]byte, 1024)
 
 		for {
-			_, client, err := server.ReadFromUDP(buffer)
+			n, client, err := server.ReadFromUDP(buffer)
 			if err != nil {
 				return
+			}
+
+			var srv knxnet.Service
+			if _, err := knxnet.Unpack(buffer[:n], &srv); err != nil {
+				continue
+			}
+
+			req, ok := srv.(*knxnet.DescriptionReq)
+			if !ok || req.HostInfo != (knxnet.HostInfo{Protocol: knxnet.UDP4}) {
+				continue
 			}
 
 			_, _ = server.WriteToUDP(knxnet.AllocAndPack(&knxnet.DescriptionRes{
@@ -98,7 +109,8 @@ func TestDescribeTunnelExtended(t *testing.T) {
 
 	defer func() { _ = server.Close() }()
 
-	// The server only responds if the request contains the expected parameter and its own address.
+	// The server only responds if the request contains the expected parameter, and not our address,
+	// as it may be wrong behind NAT.
 	go func() {
 		buffer := make([]byte, 1024)
 
@@ -114,7 +126,7 @@ func TestDescribeTunnelExtended(t *testing.T) {
 			}
 
 			req, ok := srv.(*knxnet.SearchReqExt)
-			if !ok || len(req.Parameters) != 1 || int(req.Port) != client.Port {
+			if !ok || len(req.Parameters) != 1 || req.HostInfo != (knxnet.HostInfo{Protocol: knxnet.UDP4}) {
 				continue
 			}
 

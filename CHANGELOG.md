@@ -3,6 +3,14 @@
 Notable changes to `knx-exp`, newest first. Versions follow the Git tags. Open
 issues are listed in [TODO.md](TODO.md).
 
+## Unreleased
+
+### Fixed
+
+- `DescribeTunnel` and `DescribeTunnelExtended` work behind NAT, for example in WSL or a container. They no longer
+  send the local address, so the server responds to the address that the request came from. Tunnels already did this
+  by default, see `TunnelConfig.SendLocalAddress`.
+
 ## v1.2.0 (2027-01-02)
 
 Adds KNX Secure for tunnels and routing, keyrings from ETS, the extended search and the tunnelling features. Code

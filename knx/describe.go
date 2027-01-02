@@ -9,7 +9,14 @@ import (
 	"github.com/mobilarte/knx-exp/knx/knxnet"
 )
 
+// routeBack asks the server to respond to the address that the request came from. This also works behind
+// NAT, for example in WSL or a container, where the server cannot reach our local address.
+// 03_08_02 Core, 8.6.2.2 Route Back HPAIs
+var routeBack = knxnet.HostInfo{Protocol: knxnet.UDP4}
+
 // DescribeTunnel describes a single KNXnet/IP server. Uses unicast UDP, address format is "ip:port".
+// This also works behind NAT.
+//
 // It returns ErrResponseTimeout if the server does not respond in time.
 func DescribeTunnel(address string, searchTimeout time.Duration) (description *knxnet.DescriptionRes, retErr error) {
 	socket, err := knxnet.DialTunnelUDP(address)
@@ -22,12 +29,7 @@ func DescribeTunnel(address string, searchTimeout time.Duration) (description *k
 		}
 	}()
 
-	req, err := knxnet.NewDescriptionReq(socket.LocalAddr())
-	if err != nil {
-		return nil, err
-	}
-
-	if err := socket.Send(req); err != nil {
+	if err := socket.Send(&knxnet.DescriptionReq{HostInfo: routeBack}); err != nil {
 		return nil, err
 	}
 
@@ -36,7 +38,7 @@ func DescribeTunnel(address string, searchTimeout time.Duration) (description *k
 
 // DescribeTunnelExtended describes a single KNXnet/IP server with an extended search request, which is
 // sent via unicast UDP. In addition to DescribeTunnel, the response can contain the security service,
-// the tunnels and the state of the KNX medium. The address format is "ip:port".
+// the tunnels and the state of the KNX medium. The address format is "ip:port". This also works behind NAT.
 //
 // It returns ErrResponseTimeout if the server does not respond in time. This is also the case if it does not
 // support version 2 of the core services, or if it does not match the parameters.
@@ -56,6 +58,8 @@ func DescribeTunnelExtended(address string, searchTimeout time.Duration,
 	if err != nil {
 		return nil, err
 	}
+
+	req.HostInfo = routeBack
 
 	if err := socket.Send(req); err != nil {
 		return nil, err
