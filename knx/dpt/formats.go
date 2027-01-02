@@ -133,6 +133,23 @@ func unpackU8[T ~uint8](data []byte, i *T) error {
 	return nil
 }
 
+// unpackB8 reads a set of 8 bits. Bits that are not part of the mask are reserved.
+func unpackB8[T ~uint8](data []byte, b *T, mask T) error {
+	var value T
+
+	if err := unpackU8(data, &value); err != nil {
+		return err
+	}
+
+	if value&^mask != 0 {
+		return ErrBadReservedBits
+	}
+
+	*b = value
+
+	return nil
+}
+
 func pack3U8[T ~uint8](u2 T, u1 T, u0 T) []byte {
 	return []byte{0, uint8(u2), uint8(u1), uint8(u0)}
 }
@@ -177,6 +194,23 @@ func unpackU16[T ~uint16](data []byte, i *T) error {
 	}
 
 	*i = T(binary.BigEndian.Uint16(data[1:]))
+
+	return nil
+}
+
+// unpackB16 reads a set of 16 bits. Bits that are not part of the mask are reserved.
+func unpackB16[T ~uint16](data []byte, b *T, mask T) error {
+	var value T
+
+	if err := unpackU16(data, &value); err != nil {
+		return err
+	}
+
+	if value&^mask != 0 {
+		return ErrBadReservedBits
+	}
+
+	*b = value
 
 	return nil
 }

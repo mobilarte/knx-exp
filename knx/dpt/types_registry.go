@@ -59,6 +59,10 @@ var dptTypes = map[string]Datapoint{
 	"3.007": new(DPT_3007),
 	"3.008": new(DPT_3008),
 
+	// 4.xxx
+	"4.001": new(DPT_4001),
+	"4.002": new(DPT_4002),
+
 	// 5.xxx
 	"5.001": new(DPT_5001),
 	"5.003": new(DPT_5003),
@@ -71,6 +75,7 @@ var dptTypes = map[string]Datapoint{
 	// 6.xxx
 	"6.001": new(DPT_6001),
 	"6.010": new(DPT_6010),
+	"6.020": new(DPT_6020),
 
 	// 7.xxx
 	"7.001": new(DPT_7001),
@@ -258,11 +263,37 @@ var dptTypes = map[string]Datapoint{
 	"20.105": new(DPT_20105),
 
 	// 21.xxx
-	"21.001": new(DPT_21001),
-	"21.002": new(DPT_21002),
+	"21.001":  new(DPT_21001),
+	"21.002":  new(DPT_21002),
+	"21.100":  new(DPT_21100),
+	"21.101":  new(DPT_21101),
+	"21.102":  new(DPT_21102),
+	"21.103":  new(DPT_21103),
+	"21.104":  new(DPT_21104),
+	"21.105":  new(DPT_21105),
+	"21.106":  new(DPT_21106),
+	"21.107":  new(DPT_21107),
+	"21.601":  new(DPT_21601),
+	"21.1000": new(DPT_211000),
+	"21.1001": new(DPT_211001),
+	"21.1010": new(DPT_211010),
+
+	// 22.xxx
+	"22.100":  new(DPT_22100),
+	"22.101":  new(DPT_22101),
+	"22.102":  new(DPT_22102),
+	"22.103":  new(DPT_22103),
+	"22.1000": new(DPT_221000),
+	"22.1010": new(DPT_221010),
 
 	// 24.xxx
 	"24.001": new(DPT_24001),
+
+	// 26.xxx
+	"26.001": new(DPT_26001),
+
+	// 27.xxx
+	"27.001": new(DPT_27001),
 
 	// 28.xxx
 	"28.001": new(DPT_28001),
@@ -272,14 +303,37 @@ var dptTypes = map[string]Datapoint{
 	"29.011": new(DPT_29011),
 	"29.012": new(DPT_29012),
 
+	// 222.xxx
+	"222.100": new(DPT_222100),
+	"222.101": new(DPT_222101),
+
 	// 232.xxx
 	"232.600": new(DPT_232600),
 
 	// 242.xxx
 	"242.600": new(DPT_242600),
 
+	// 249.xxx
+	"249.600": new(DPT_249600),
+
+	// 250.xxx
+	"250.600": new(DPT_250600),
+
 	// 251.xxx
 	"251.600": new(DPT_251600),
+
+	// 252.xxx
+	"252.600": new(DPT_252600),
+
+	// 253.xxx
+	"253.600": new(DPT_253600),
+
+	// 254.xxx
+	"254.600": new(DPT_254600),
+
+	// 275.xxx
+	"275.100": new(DPT_275100),
+	"275.101": new(DPT_275101),
 }
 
 // ListSupportedTypes returns the names of all known datapoint types (DPTs), sorted by main and

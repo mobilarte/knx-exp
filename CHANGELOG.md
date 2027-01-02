@@ -21,6 +21,15 @@ Notable changes to `knx-exp`, newest first. Versions follow the Git tags.
 
 ### Added
 
+- 32 datapoint types, which makes 250 in total:
+  - Lighting: 249.600 (transition of brightness and colour temperature), 250.600, 252.600, 253.600 and 254.600
+    (relative control of colour temperature, RGBW, xyY and RGB), 21.601 (errors of a light actuator).
+  - Room control: 222.100, 222.101, 275.100 and 275.101 (setpoints for comfort, standby, economy and building
+    protection). A setpoint that is not valid is `NaN`.
+  - Scenes and outputs: 26.001 (scene information), 27.001 (state of up to 16 outputs).
+  - Status: 6.020, 21.100 to 21.107, 21.1000, 21.1001, 21.1010, 22.100 to 22.103, 22.1000 and 22.1010. The comment of
+    each type lists the meaning of the bits.
+  - Characters: 4.001 (ASCII) and 4.002 (ISO 8859-1).
 - `IsValid` for DPT 5.001, 5.003 and 9.xxx. `Pack` cannot return an error and sends the closest limit for values out of
   range, so use `IsValid` to check them before. The other types without `IsValid` can send every value.
 - The comment of each datapoint type has a reference to the KNX Standard or the master data. The package comment of
@@ -28,6 +37,7 @@ Notable changes to `knx-exp`, newest first. Versions follow the Git tags.
 
 ### Fixed
 
+- DPT 21.001 and 21.002 send reserved bits as 0. Before, `Pack` sent them if they were set in the value.
 - DPT 17.001, 18.001, 242.600 and 251.600 return `ErrBadReservedBits` if reserved bits are set. Before, they
   returned `ErrOutOfRange`, `ErrInvalidData` or `ErrInvalidLength`.
 

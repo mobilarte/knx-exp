@@ -26,7 +26,8 @@
 // implemented by types for which the Go type allows more values than the datapoint type, see
 // [Validator]. It is missing on purpose for
 //
-//   - 1.xxx, 2.xxx, 232.600, 242.600 and 251.600: all combinations of the fields can be sent.
+//   - 1.xxx, 2.xxx, 27.001, 232.600, 242.600 and 251.600: all combinations of the fields can be sent.
+//   - 4.002, 21.100, 21.102, 21.1010 and 22.1010: no code or bit is reserved.
 //   - Integers such as 5.010, 7.001, 12.001 or 13.001: the Go type has exactly the range of the
 //     datapoint type.
 //   - 14.xxx: these are IEEE 754 numbers like float32, and 03_07_02, 3.15 and 9.4 do not limit their
@@ -43,6 +44,7 @@
 //
 // There are some exceptions. Unpack accepts reserved values of the enumerations 20.xxx, which may get a
 // meaning in a later version of the standard, and 7FFFh of 8.001, which can, but does not have to denote
-// invalid data. IsValid returns false for both. In 16.000, characters that are not ASCII are replaced
-// with a space, because the rest of the text is still useful.
+// invalid data. IsValid returns false for both. In 222.xxx and 275.xxx, 7FFFh means that a single setpoint
+// is not valid: it becomes NaN, and the others are kept. In 16.000, characters that are not ASCII are
+// replaced with a space, because the rest of the text is still useful.
 package dpt

@@ -5,6 +5,7 @@ package dpt
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"math"
 	"math/rand"
 	"reflect"
@@ -39,7 +40,7 @@ var (
 // bytes, these are all possible ones, otherwise a random selection.
 func roundTripData(main, size int) [][]byte {
 	switch main {
-	case 10, 11, 24, 28, 242, 251:
+	case 10, 11, 24, 28, 242, 249, 250, 251, 252, 253, 254:
 	default:
 		main = 0 // only depends on the size
 	}
@@ -144,6 +145,23 @@ func decodeF16(data []byte) int {
 	return mantissa << (data[1] >> 3 & 0xF)
 }
 
+// normalizeF16 changes the two bytes after the first one to the best resolution.
+func normalizeF16(name string, data []byte) {
+	value := decodeF16(data)
+	if raised := raisedF16[name]; value == raised.received {
+		value = raised.sent
+	}
+
+	exponent := 0
+	for value < -2048 || value > 2047 {
+		value /= 2 // never leaves a remainder, as the value has been received like this
+		exponent++
+	}
+
+	data[1] = byte(value>>8)&0x87 | byte(exponent<<3)
+	data[2] = byte(value)
+}
+
 // normalized returns the message that Pack is expected to send after the given one was received.
 // The best resolution is used.
 func normalized(name string, main int, data []byte) []byte {
@@ -151,19 +169,21 @@ func normalized(name string, main int, data []byte) []byte {
 
 	switch main {
 	case 9:
-		value := decodeF16(data)
-		if raised := raisedF16[name]; value == raised.received {
-			value = raised.sent
+		normalizeF16(name, want)
+
+	case 222, 275:
+		// The fields are encoded like 9.001 or 9.002.
+		field := "9.002"
+		if strings.HasSuffix(name, ".100") {
+			field = "9.001"
 		}
 
-		exponent := 0
-		for value < -2048 || value > 2047 {
-			value /= 2 // never leaves a remainder, as the value has been received like this
-			exponent++
+		for i := 1; i < len(want); i += 2 {
+			// This denotes an invalid field.
+			if want[i] != 0x7F || want[i+1] != 0xFF {
+				normalizeF16(field, want[i-1:i+2])
+			}
 		}
-
-		want[1] = byte(value>>8)&0x87 | byte(exponent<<3)
-		want[2] = byte(value)
 
 	case 16:
 		// The text ends at the first zero.
@@ -190,7 +210,13 @@ var acceptedMessages = map[string]int{
 	// Only values of at least -273 °C and -459.6 °F.
 	"9.001": 44366, "9.027": 45874,
 	"11.001": 36525, // 100 years with 25 leap days
-	"17.001": 64, "18.001": 128, "21.001": 32, "21.002": 8,
+	"17.001": 64, "18.001": 128, "26.001": 128,
+	"4.001": 128,
+	"6.020": 32 * 3, // only one of the 3 modes
+	// 2 to the power of the number of bits that are not reserved.
+	"21.001": 32, "21.002": 8, "21.101": 2, "21.103": 8, "21.104": 8, "21.105": 2, "21.106": 16, "21.107": 32,
+	"21.601": 128, "21.1000": 8, "21.1001": 8,
+	"22.100": 256, "22.101": 32768, "22.102": 512, "22.103": 512, "22.1000": 16,
 }
 
 // Types of main type 9 without negative values.
@@ -208,20 +234,32 @@ var reservedBits = map[int][]byte{
 	17:  {0, 0xC0},
 	18:  {0, 0x40},
 	19:  {0, 0, 0xF0, 0xE0, 0, 0xC0, 0xC0, 0, 0x3F},
+	26:  {0, 0x80},
 	242: {0, 0, 0, 0, 0, 0, 0xFC},
+	249: {0, 0, 0, 0, 0, 0, 0xF8},
+	250: {0, 0xF0, 0xF0, 0xFC},
 	251: {0, 0, 0, 0, 0, 0xFF, 0xF0},
+	252: {0, 0xF0, 0xF0, 0xF0, 0xF0, 0xF0},
+	253: {0, 0xF0, 0xF0, 0xF0, 0xF8},
+	254: {0, 0xF0, 0xF0, 0xF0},
+}
+
+// Reserved bits of the types for which they are not the same within the main type.
+var reservedBitsByName = map[string][]byte{
+	"4.001":  {0, 0x80},
+	"21.001": {0, 0xE0}, "21.002": {0, 0xF8}, "21.101": {0, 0xFE}, "21.103": {0, 0xF8}, "21.104": {0, 0xF8},
+	"21.105": {0, 0xFE}, "21.106": {0, 0xF0}, "21.107": {0, 0xE0}, "21.601": {0, 0x80},
+	"21.1000": {0, 0xF8}, "21.1001": {0, 0xF8},
+	"22.100": {0, 0xFF, 0}, "22.101": {0, 0x80, 0}, "22.102": {0, 0xFE, 0}, "22.103": {0, 0xFE, 0},
+	"22.1000": {0, 0xFF, 0xC9},
 }
 
 // Each reserved bit must be rejected, also if the other values are not valid, but no other bit.
 func TestReservedBits(t *testing.T) {
 	for _, name := range ListSupportedTypes() {
-		reserved := reservedBits[mainType(t, name)]
-
-		switch name {
-		case "21.001":
-			reserved = []byte{0, 0xE0}
-		case "21.002":
-			reserved = []byte{0, 0xF8}
+		reserved, ok := reservedBitsByName[name]
+		if !ok {
+			reserved = reservedBits[mainType(t, name)]
 		}
 
 		zero, _ := Produce(name)
@@ -285,8 +323,10 @@ func TestRoundTrip(t *testing.T) {
 					continue
 				}
 
+				// The text is compared as well, because NaN is not equal to itself.
 				again, _ := Produce(name)
-				if err := again.Unpack(packed); err != nil || !reflect.DeepEqual(again, value) {
+				if err := again.Unpack(packed); err != nil ||
+					(!reflect.DeepEqual(again, value) && fmt.Sprintf("%#v", again) != fmt.Sprintf("%#v", value)) {
 					t.Fatalf("% x: got %v (error %v) after sending % x, want %v", data, again, err, packed, value)
 				}
 			}
@@ -302,6 +342,13 @@ func TestRoundTrip(t *testing.T) {
 				}
 
 				return
+			case name == "222.100" || name == "275.100":
+				// Each field is accepted in about 68 % of the messages, like 9.001.
+				if accepted < len(messages)/10 {
+					t.Errorf("Only %d of %d messages have been accepted", accepted, len(messages))
+				}
+
+				return
 			case slices.Contains(unsignedF16, name):
 				want = 32767
 			case main == 1:
@@ -312,8 +359,10 @@ func TestRoundTrip(t *testing.T) {
 				want = 16
 			case main == 9:
 				want = 65535 // 0x7FFF means invalid data
-			case main == 242 || main == 251:
+			case main == 242 || main == 249 || main == 251:
 				want = len(messages) - 1 // one of them has reserved bits
+			case main == 250 || main >= 252 && main <= 254:
+				want = len(messages) - 2
 			default:
 				want = len(messages)
 			}
@@ -340,8 +389,12 @@ func decodeNumber(name string, main int, data []byte) (value float64, ok bool) {
 		raw = raw<<8 | uint64(b)
 	}
 
+	if name == "6.020" {
+		return 0, false // not a number, but a set of bits
+	}
+
 	switch main {
-	case 5, 7, 12, 17, 18, 20, 21:
+	case 4, 5, 7, 12, 17, 18, 20, 21, 22:
 		value = float64(raw)
 	case 6, 8, 13, 29:
 		// Move the sign to the highest bit and back.
