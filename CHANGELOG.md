@@ -3,7 +3,7 @@
 Notable changes to `knx-exp`, newest first. Versions follow the Git tags. Open
 issues are listed in [TODO.md](TODO.md).
 
-## Unreleased
+## v1.2.1 (2027-01-02)
 
 ### Fixed
 

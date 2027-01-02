@@ -240,6 +240,7 @@ Fixed on 2026-12-28, see `types_values_test.go` and `groups_check_test.go`.
 - [x] Rewrite `CHANGELOG.md`.
 - [x] Tag a new release: v1.1.0.
 - [x] Tag a new release: v1.2.0.
+- [x] Tag a new release: v1.2.1.
 - [x] State in the README that KNX IP Secure and Data Secure are not supported and
   traffic is unencrypted.
 
