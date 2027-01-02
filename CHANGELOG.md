@@ -3,7 +3,13 @@
 Notable changes to `knx-exp`, newest first. Versions follow the Git tags. Open
 issues are listed in [TODO.md](TODO.md).
 
-## Unreleased
+## v1.2.0 (2027-01-02)
+
+Adds KNX Secure for tunnels and routing, keyrings from ETS, the extended search and the tunnelling features. Code
+for v1.1.0 still compiles, but some values and texts have changed, see the next section.
+
+KNX Secure is new and has not been reviewed by an independent security expert, see [SECURE.md](SECURE.md). It is
+off by default.
 
 ### Check before upgrading
 
@@ -32,16 +38,17 @@ issues are listed in [TODO.md](TODO.md).
 - KNX IP Secure for tunnels: `TunnelConfig.Secure` encrypts the connection and verifies the gateway. It
   needs the user ID, the password of the tunnel and the device authentication code from ETS, and always
   uses TCP. `knxnet.DialTunnelSecure` provides the same for a socket. Wrong credentials lead to
-  `knxnet.SessionAuthenticationFailed` or `knxnet.ErrDeviceAuthentication`. Not reviewed by a security
-  expert.
+  `knxnet.SessionAuthenticationFailed` or `knxnet.ErrDeviceAuthentication`.
 - Package `knx/keyring` reads and decrypts the keyring (`.knxkeys`) of an ETS project. `Keyring.Tunnel` and
   `Interface.SecureConfig` provide the credentials for `TunnelConfig.Secure`.
 - KNX IP Secure for routing: `RouterConfig.Secure` encrypts all packets with the backbone key, and keeps the
   common time of the multicast group synchronized. `Backbone.SecureConfig` of the keyring provides the
-  settings. Not reviewed by a security expert.
+  settings. `Router.SecureTime` returns the time of the group. `knxnet.ListenRouterSecure` provides the same for a
+  socket.
 - KNX Data Secure: `DataSecure` in `TunnelConfig` and `RouterConfig` encrypts the telegrams to secure group addresses,
-  and discards received ones that are not valid. `Keyring.DataSecureConfig` provides the keys and senders. Not
-  reviewed by a security expert.
+  and discards received ones that are not valid. `Keyring.DataSecureConfig` provides the keys and senders. To send
+  them with a router, set `RouterConfig.IndividualAddr`. Use `SaveSequence` to store the sequence numbers, otherwise
+  old telegrams can be repeated after a restart.
 - Tunnelling features, for gateways with version 2 of the tunnelling service. `Tunnel.GetFeature` and
   `Tunnel.SetFeature` read and write them, for example the state of the bus connection or the maximum
   APDU length. `Tunnel.FeatureInfo` delivers changes that the gateway reports. Older gateways lead to
